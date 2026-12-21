@@ -44,11 +44,16 @@
 ## 📸 更多界面
 
 <p align="center">
-  <img src="docs/assets/screenshot-workspace.png" width="430" alt="RClaw 工作区 — 项目进度、里程碑与成员">
-  <img src="docs/assets/screenshot-workspace-files.png" width="430" alt="RClaw 工作区 — 文件列表">
+  <img src="docs/assets/screenshot-main.png" width="820" alt="RClaw Connector — 主界面：Agent 对话与多 Agent 协作">
 </p>
 
-<p align="center"><sub>Agent 工作区：项目进度、里程碑与文件管理（截图中的成员姓名已做模糊处理）</sub></p>
+<p align="center"><sub>RClaw Connector · 主界面：Agent 对话与多 Agent 协作</sub></p>
+
+<p align="center">
+  <img src="docs/assets/screenshot-workspace.png" width="820" alt="RClaw 工作区 — 项目进度、里程碑与成员">
+</p>
+
+<p align="center"><sub>Agent 工作区：项目进度、里程碑与成员（截图已做隐私模糊处理）</sub></p>
 
 ## 🚀 快速开始
 
