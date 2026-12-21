@@ -13,7 +13,7 @@
   <a href="https://github.com/septwang/RClawServer/releases"><img alt="version 2.1.0" src="https://img.shields.io/badge/version-2.1.0-6f7cff?style=flat-square"></a>
   <a href="LICENSE"><img alt="License: AGPLv3 + commercial exemption" src="https://img.shields.io/badge/license-AGPLv3%20%2B%20commercial%20exemption-22c55e?style=flat-square"></a>
   <img alt="Platform: Linux | macOS" src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS-0ea5e9?style=flat-square">
-  <img alt="Node.js >= 20" src="https://img.shields.io/badge/Node.js-%3E%3D20-339933?style=flat-square&logo=nodedotjs&logoColor=white">
+  <img alt="Node.js 20+" src="https://img.shields.io/badge/Node.js-%3E%3D20-339933?style=flat-square&logo=nodedotjs&logoColor=white">
   <img alt="Python 3" src="https://img.shields.io/badge/Python-3.x-3776ab?style=flat-square&logo=python&logoColor=white">
 </p>
 
