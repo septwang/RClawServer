@@ -1,0 +1,10 @@
+{
+  "name": "list_available_agents",
+  "description": "Get all available Agent lists. First trigger the main program to refresh the snapshot, then read the latest available_groups.json and return. Returns jid, name, isMain flag, lastActivity, isRegistered status, and owner account (accountId, accountName, accountEmail) for each agent. Also returns self with the calling Agent's own owner info.",
+  "usage": "Use when you need to know which other Agents are available, get the latest list after registering or deleting an Agent, before sending messages to other Agents for collaboration, or when you need to know which account an Agent (including yourself) belongs to.",
+  "parameters": [{ "name": "", "type": "", "required": false, "description": "This tool has no parameters" }],
+  "scenarios": "Query available Agent lists, confirm after registering a new Agent, confirm after deleting an Agent, collaborate between Agents, identify which Agent is the main Agent (isMain: true), know which account an Agent belongs to",
+  "notes": "1. Any Agent can call this tool (refresh_groups IPC permission has been opened)\n2. Wait for about 2 seconds for the main program to refresh the snapshot\n3. Returns fields: jid, name, isMain, lastActivity, isRegistered, owner { accountId, accountName, accountEmail }\n4. Use isMain === true to identify the main Agent\n5. Snapshot data from database real-time query\n6. self is not included in agents; use self.owner to identify the calling Agent's own account",
+  "example": { "description": "No parameters, just call the tool directly" },
+  "tags": ["agent", "list", "discovery", "multi-agent"]
+}

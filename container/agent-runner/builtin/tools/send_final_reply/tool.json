@@ -1,0 +1,27 @@
+{
+  "name": "send_final_reply",
+  "description": "Send your FINAL text reply to the user. The turn ends after it is delivered. Prefer Markdown for any text you write — the app renders it (bold, lists, links, code blocks, tables).",
+  "usage": "Use this for the last message of your turn. It must be plain text — media and cards go through send_media. ★Prefer Markdown for any text you write★ — the app renders it (bold, lists, links, code blocks, tables).",
+  "parameters": [
+    {
+      "name": "items",
+      "type": "array",
+      "required": true,
+      "description": "Array of message items: [{ content: \"your text\" }]. Prefer Markdown for the text you write. Multiple items are allowed — each becomes its own bubble."
+    }
+  ],
+  "scenarios": "Send the last text message of your turn (the turn ends after it is delivered).",
+  "notes": "1. Text only — files/images/videos/voice and cards go through send_media\n2. Use it for the last message of the turn; the turn ends after it is delivered\n3. Message id and timestamp are generated automatically\n★Prefer Markdown for any text you write★ — the app renders it (bold, lists, links, code blocks, tables).",
+  "example": {
+    "items": [
+      {
+        "content": "Done — the report is ready 👇"
+      }
+    ]
+  },
+  "tags": [
+    "communication",
+    "output",
+    "reply"
+  ]
+}

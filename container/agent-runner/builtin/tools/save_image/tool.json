@@ -1,0 +1,47 @@
+{
+  "name": "save_image",
+  "description": "Save the image into the image library, and generate vectors for subsequent semantic retrieval (support image search and text search).",
+  "usage": "When a user uploads an image, it needs to be stored in the image library for subsequent retrieval.",
+  "parameters": [
+    {
+      "name": "filename",
+      "type": "string",
+      "required": true,
+      "description": "The image file name (relative to /workspace/group/media)"
+    },
+    {
+      "name": "caption",
+      "type": "string",
+      "required": false,
+      "description": "The image description, used to generate multimodal vectors, to implement 'text search'"
+    },
+    {
+      "name": "tags",
+      "type": "array",
+      "required": false,
+      "description": "Tag list, used for classification retrieval"
+    },
+    {
+      "name": "project_id",
+      "type": "string",
+      "required": false,
+      "description": "Optional Project id. When provided, paths/filenames are resolved in the shared /workspace/project/<project_id>/ directory instead of the private media directory. Requires Project membership (viewer is read-only)."
+    }
+  ],
+  "scenarios": "Image storage, image library construction, adding descriptions to images for search",
+  "notes": "1. The image needs to be stored in the /workspace/group/media directory\n2. Automatically generate pure image vectors (for image search)\n3. If caption is provided, generate multimodal vectors (for text search)\n4. Subsequently, semantic retrieval can be performed using search_images",
+  "example": {
+    "filename": "cat_on_sofa.jpg",
+    "caption": "A cat is sleeping on the sofa",
+    "tags": [
+      "cat",
+      "pet"
+    ]
+  },
+  "tags": [
+    "image",
+    "vector",
+    "storage",
+    "multimodal"
+  ]
+}

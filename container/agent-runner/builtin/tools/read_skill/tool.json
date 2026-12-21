@@ -1,0 +1,12 @@
+{
+  "name": "read_skill",
+  "description": "Read the overview and use cases of the specified Skill (L2 progressive disclosure, lightweight preview). Returns only overview and use_cases, not the full content.",
+  "usage": "When Agent finds a Skill via search_skills, first call this tool to preview overview and use_cases, then call load_skill to execute after confirming suitability.",
+  "parameters": [
+    { "name": "name", "type": "string", "required": true, "description": "Skill name (directory name), e.g. \"analyze_document_or_image\"" }
+  ],
+  "scenarios": "Preview Skill overview and use cases to quickly determine if the Skill meets requirements",
+  "notes": "1. Check user directory first, then builtin directory\n2. Only read frontmatter, no signature verification\n3. overview is required, returns error if missing\n4. To execute the Skill, call load_skill",
+  "example": { "name": "analyze_document_or_image" },
+  "tags": ["skill", "read", "preview"]
+}

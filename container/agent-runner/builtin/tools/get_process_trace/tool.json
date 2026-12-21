@@ -1,0 +1,32 @@
+{
+  "name": "get_process_trace",
+  "description": "Look up what you ACTUALLY did in earlier turns — the tools you called, their arguments, their FULL results, and your own thinking — from your own process log. Results are stored in full, so you can resume exactly where you stopped instead of starting over.",
+  "usage": "Call it with no arguments to see your previous turn. Pass n (1-3) to see that many previous turns. Pass query with the user's own words to find an earlier turn.",
+  "parameters": [
+    {
+      "name": "n",
+      "type": "number",
+      "required": false,
+      "description": "How many previous turns to return: 1 (default) to 3"
+    },
+    {
+      "name": "query",
+      "type": "string",
+      "required": false,
+      "description": "The user's own words to find an earlier turn. Paste them as-is — the JSON wrapper, context markers and the \"用户: … 助手: …\" pairing are stripped automatically"
+    }
+  ],
+  "scenarios": "You were interrupted and the user says \"carry on\" / asks what you were doing. You need the exact arguments or the full result of a tool you already called. You want to check whether an earlier turn actually finished.",
+  "notes": "1. One file per agent (trace.db in your workspace); this tool only reads it, never writes\n2. Each item has content + ts + msgType ('process' | 'thinking'; absent in older data). process items are tagged: [TOOL] name，[PARAM]：{...} / [TOOL] name [RESULT] : <full text> / [TOOL] name [PROCESS FAILED] : <error>; thinking has no tag\n3. query is normalised first: JSON wrapper, context markers and the \"用户: … 助手: …\" pairing are stripped, so you can paste the text exactly as you received it\n4. A [TOOL] line with no matching [RESULT] after it means that call never finished — that is the breakpoint to resume from\n5. done = 0 means that turn did not complete (interrupted or failed); done = 1 means it finished\n6. The turn you are running RIGHT NOW is never returned (it is not \"earlier\")",
+  "example": {
+    "n": 1
+  },
+  "tags": [
+    "process",
+    "trace",
+    "resume",
+    "interrupted",
+    "history",
+    "tool log"
+  ]
+}

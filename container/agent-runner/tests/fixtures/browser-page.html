@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>RClaw Browser Test Page</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; }
+    #spacer { height: 2500px; background: linear-gradient(#fff, #eee); }
+    #bottom { padding: 24px 0; font-size: 20px; }
+    #messages { margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <h1 id="title">RClaw Browser Test Page</h1>
+
+  <p>Deterministic page served over plain HTTP from the test harness.
+     No external network is required.</p>
+
+  <button id="btn" type="button" onclick="onClick()">Click me</button>
+  <p id="click-result">not-clicked</p>
+
+  <form id="form" onsubmit="event.preventDefault(); onSubmit();">
+    <label for="name">Name</label>
+    <input id="name" name="name" type="text" placeholder="type here" />
+    <button id="submit" type="submit">Submit</button>
+  </form>
+  <p id="submit-result">not-submitted</p>
+
+  <button id="hover-target" type="button" onmouseover="document.getElementById('hover-result').textContent='hovered'">Hover me</button>
+  <p id="hover-result">not-hovered</p>
+
+  <div id="spacer"></div>
+  <div id="bottom">bottom of a 2500px-tall page</div>
+  <div id="messages"></div>
+
+  <script>
+    // 点击计数：用计数而不是布尔，便于断言"点了 N 次就是 N 次"
+    window.__clicks = 0;
+
+    function onClick() {
+      window.__clicks += 1;
+      document.getElementById('click-result').textContent =
+        'clicked:' + window.__clicks;
+    }
+
+    function onSubmit() {
+      var value = document.getElementById('name').value;
+      document.getElementById('submit-result').textContent =
+        'submitted:' + value;
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+{
+  "name": "智谱",
+  "defaultModel": "glm-5.3-flash",
+  "defaultBaseUrl": "https://open.bigmodel.cn/api/anthropic",
+  "temperature": 0.7,
+  "maxTokens": 102400,
+  "requiresApiKey": true,
+  "description": "国产之光，调用工具较为生硬，但在RClaw的Prompt指导下，可以完成复杂任务"
+}

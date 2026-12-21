@@ -1,0 +1,37 @@
+{
+  "name": "search_file",
+  "description": "Search files in the media directory by filename (fuzzy match, case-insensitive, matching the filename without extension). Returns paths relative to media. Use this to find files, confirm a file exists, or locate the office script (.officescript/*.mjs) for modifying a document. For detecting file changes, use scan_files instead.",
+  "usage": "Use when you need to find a file in media by name, confirm a file exists, or locate the .officescript script for modifying an existing office document.",
+  "parameters": [
+    {
+      "name": "keyword",
+      "type": "string",
+      "required": true,
+      "description": "Fuzzy match keyword for filename (without extension). e.g. \"智能体数字分身\" matches 智能体数字分身...docx and .officescript/智能体数字分身...docx.mjs"
+    },
+    {
+      "name": "limit",
+      "type": "number",
+      "required": false,
+      "description": "Maximum number of results to return, default 20, max 100"
+    },
+    {
+      "name": "project_id",
+      "type": "string",
+      "required": false,
+      "description": "Optional Project id. When provided, paths/filenames are resolved in the shared /workspace/project/<project_id>/ directory instead of the private media directory. Requires Project membership (viewer is read-only)."
+    }
+  ],
+  "scenarios": "Find a file by name, confirm a file exists in media, locate the office script for modification, manage media files",
+  "notes": "1. Searches the media directory recursively (including .officescript, needed for modifying office documents)\n2. Matches the filename without extension, case-insensitive\n3. Returns paths relative to media — usable directly for read/office tools\n4. For change detection / incremental indexing use scan_files, NOT this tool",
+  "example": {
+    "keyword": "智能体数字分身",
+    "limit": 10
+  },
+  "tags": [
+    "file",
+    "search",
+    "media",
+    "find"
+  ]
+}

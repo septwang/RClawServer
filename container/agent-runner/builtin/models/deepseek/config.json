@@ -1,0 +1,9 @@
+{
+  "name": "DeepSeek",
+  "defaultModel": "deepseek-flash",
+  "defaultBaseUrl": "https://api.deepseek.com/anthropic",
+  "temperature": 0.7,
+  "maxTokens": 102400,
+  "requiresApiKey": true,
+  "description": "国产最强模型，便宜好用，deepseek V4.1 flash是国产之光，推理能力顶尖（2026-10-24 起走 Anthropic Messages 协议，避免 reasoning_content 400）"
+}

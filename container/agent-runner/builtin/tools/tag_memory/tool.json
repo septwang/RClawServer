@@ -1,0 +1,13 @@
+{
+  "name": "tag_memory",
+  "description": "Add tags to the specified memory in the long-term memory library, for classification retrieval.",
+  "usage": "When you need to add classification tags to memories, use this tool.",
+  "parameters": [
+    { "name": "memory_id", "type": "string", "required": true, "description": "The ID of the memory to add tags to" },
+    { "name": "tags", "type": "array", "required": true, "description": "The list of tags to add" }
+  ],
+  "scenarios": "Organize memories, classify management, add metadata",
+  "notes": "1. Will merge existing tags, not overwrite\n2. Tags are used for subsequent search_by_tag retrieval\n3. Tags are recommended to use English or short Chinese",
+  "example": { "memory_id": "mem_12345", "tags": ["important", "user preference"] },
+  "tags": ["memory", "tag", "update", "organize"]
+}

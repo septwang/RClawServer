@@ -1,0 +1,14 @@
+{
+  "name": "execute_command",
+  "description": "Execute Shell command in Agent container and return execution result.",
+  "usage": "Use when system command, script execution, dependency installation, file operation is required.",
+  "parameters": [
+    { "name": "command", "type": "string", "required": true, "description": "The Shell command to execute" },
+    { "name": "cwd", "type": "string", "required": false, "description": "Working directory, default: /workspace/group" },
+    { "name": "timeout", "type": "number", "required": false, "description": "Timeout (milliseconds), default: 30000 (30 seconds)" }
+  ],
+  "scenarios": "Execute script, install dependency, file operation (chmod/mv/cp), call system command (curl/wget), data processing",
+  "notes": "1. Command is executed in the container, isolated from the host\n2. Built-in dangerous command blacklist (such as rm -rf /) to prevent accidental operation\n3. Timeout default is 30 seconds, complex commands can be extended\n4. It is recommended to use absolute path or ensure that the command is in the PATH",
+  "example": { "command": "ls -la /workspace/group", "cwd": "/workspace/group" },
+  "tags": ["system", "shell", "command", "execution"]
+}

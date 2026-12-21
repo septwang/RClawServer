@@ -1,0 +1,12 @@
+{
+  "name": "pause_task",
+  "description": "Suspend the specified scheduled task, the task is retained but no longer executed.",
+  "usage": "Use when you need to temporarily stop a scheduled task, but do not want to delete its configuration.",
+  "parameters": [
+    { "name": "task_id", "type": "string", "required": true, "description": "The ID of the task to be suspended" }
+  ],
+  "scenarios": "Temporarily stop scheduled tasks, debug tasks, suspend tasks that are not needed",
+  "notes": "1. Only tasks created by yourself can be suspended (the main Agent can suspend any task)\n2. The task is retained after suspension, and can be restored through resume_task\n3. If you need to permanently delete, please use cancel_task",
+  "example": { "task_id": "task-1734567890123-abc123" },
+  "tags": ["task", "schedule", "pause"]
+}

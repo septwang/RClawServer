@@ -1,0 +1,36 @@
+{
+  "name": "browser",
+  "description": "Control browser to perform web operations. Supports all actions the browser MCP exposes (64+ when every capability is enabled) including navigate, resize, console_messages, handle_dialog, evaluate, file_upload, fill_form, press_key, type, snapshot, take_screenshot, click, drag, hover, select_option, tabs, wait_for, network_requests, run_code, navigate_back, close, fetch. For web searches, use Bing (not Google) since you are in China.",
+  "usage": "Use when you need to access web pages, fill forms, click buttons, take screenshots, or retrieve page content. Use 'evaluate' for JS execution, 'run_code' for Playwright code snippets, 'fetch' for lightweight HTTP requests. Use action='list_tools' first to enumerate every action currently available, instead of guessing names.",
+  "parameters": [
+    {
+      "name": "action",
+      "type": "string",
+      "required": true,
+      "description": "Action type: navigate, resize, console_messages, handle_dialog, evaluate, file_upload, fill_form, press_key, type, snapshot, take_screenshot, click, drag, hover, select_option, tabs, wait_for, network_requests, run_code, navigate_back, close, fetch; list_tools → {count, tools} (live inventory); with all capabilities enabled also: mouse_wheel, mouse_move_xy, mouse_click_xy, mouse_drag_xy, mouse_down, mouse_up, pdf_save, highlight, hide_highlight, pick_locator, resume, start_tracing, stop_tracing, start_video, stop_video, video_chapter, cookie_get/set/list/delete/clear, localstorage_get/set/list/delete/clear, sessionstorage_get/set/list/delete/clear, storage_state, set_storage_state, verify_text_visible, verify_element_visible, verify_list_visible, verify_value, generate_locator, route, unroute, route_list, network_state_set, get_config"
+    },
+    {
+      "name": "payload",
+      "type": "object",
+      "required": false,
+      "description": "Operation parameters. navigate requires { url }. click/drag/hover/evaluate requires { target }. type/press_key requires { target, text }. file_upload requires { target, files }. fill_form requires { target, data }. select_option requires { target, value }. wait_for requires { time } or { text }. resize requires { width, height }. tabs requires { action, tabId }. network_requests/console_messages/take_screenshot/snapshot require {} or specific fields. fetch requires { url }. navigate_back/close require {} or none."
+    }
+  ],
+  "scenarios": "Web automation, data scraping, form filling, screenshots, page content extraction, browser session management, JS script execution, Playwright code execution, lightweight HTTP fetching",
+  "notes": "1. 'snapshot' returns an accessibility tree, easier for LLMs to understand than a screenshot.\n2. 'evaluate' executes JavaScript on the page.\n3. 'run_code' executes raw Playwright code snippets.\n4. 'fetch' performs lightweight HTTP requests without opening a browser.\n5. After finishing browser operations, close the session with action='close'.\n6. 'list_tools' returns the live tool inventory of the browser MCP (count + tools); call it before guessing action names.\n7. All browser MCP capabilities are enabled (vision/pdf/devtools/storage/testing/network/config), so actions such as mouse_wheel, pdf_save, cookie_*, localstorage_*, route and verify_* are available.",
+  "example": {
+    "action": "navigate",
+    "payload": {
+      "url": "https://example.com"
+    }
+  },
+  "tags": [
+    "browser",
+    "web",
+    "automation",
+    "playwright",
+    "scraping",
+    "caps",
+    "inventory"
+  ]
+}

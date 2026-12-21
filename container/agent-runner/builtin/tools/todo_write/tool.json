@@ -1,0 +1,23 @@
+{
+  "name": "todo_write",
+  "description": "Record and update a task list to plan multi-step work and show progress; skip it for trivial single-step tasks. Add one todo per concrete step before you start. While work remains, keep the todos being worked on `in_progress`, several only when work runs in parallel. Mark each todo `completed` as soon as it is done. When every item is completed, the list is cleared automatically. Pass [] only when the user explicitly cancels or abandons the task.",
+  "usage": "Use this when a task has multiple concrete steps. Every call passes the COMPLETE task list — the new list replaces the previous one, there is no partial update. To change one item's status, call todo_write again with the full updated list. Completing every item clears the list automatically; pass todos: [] ONLY when the user explicitly cancels/abandons the task.",
+  "parameters": [
+    {
+      "name": "todos",
+      "type": "array",
+      "required": true,
+      "description": "The COMPLETE task list, replacing any previous list. Array of items: [{ content: string, status: 'pending' | 'in_progress' | 'completed' }]. content is a short imperative line; status is pending (not started), in_progress (now), or completed (done). content must be unique and non-empty."
+    }
+  ],
+  "scenarios": "Plan and track multi-step work; show the current step and progress to the user; mark steps completed as you go.",
+  "notes": "1. Every call replaces the whole list — include every item you still need\n2. Several items may be in_progress while work runs in parallel\n3. Do not duplicate content\n4. Completing every item clears the list automatically; pass todos: [] only when the user explicitly cancels/abandons the task\n5. The list is stored in /workspace/group/.todo.json and shown in the app's task panel; do not edit that file directly",
+  "example": {
+    "todos": [
+      { "content": "Inspect the project layout", "status": "completed" },
+      { "content": "Add the todo_write tool", "status": "in_progress" },
+      { "content": "Run the build and tests", "status": "pending" }
+    ]
+  },
+  "tags": ["todo", "plan", "task", "progress", "state"]
+}

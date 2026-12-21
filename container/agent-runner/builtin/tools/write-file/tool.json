@@ -1,0 +1,14 @@
+{
+  "name": "write_file",
+  "description": "Safely write content to files in the Agent's private media directory, or to a shared Project directory when project_id is provided.",
+  "usage": "When you need to create or modify files, use this tool. Omit project_id for private files; pass project_id to write a file into that Project (requires membership; viewer is read-only).",
+  "parameters": [
+    { "name": "filename", "type": "string", "required": true, "description": "File name (relative to /workspace/group/media)" },
+    { "name": "content", "type": "string", "required": true, "description": "The content to write" },
+    { "name": "project_id", "type": "string", "required": false, "description": "Optional Project id. When provided, write to /workspace/project/<project_id>/<filename> instead of private /workspace/group/media. Must be a mounted Project this Agent belongs to; viewer is read-only." }
+  ],
+  "scenarios": "Create configuration files, save data, update documents, write logs",
+  "notes": "1. Will overwrite existing files\n2. Without project_id: private /workspace/group/media. With project_id: shared /workspace/project/<project_id>/ (membership required, viewer is read-only)\n3. File path cannot contain .. to prevent directory traversal\n4. Supports creating subdirectories\n5. A nonexistent/unmounted project_id is rejected; the tool never creates a fake Project directory",
+  "example": { "filename": "notes.txt", "content": "Today's tasks" },
+  "tags": ["file", "write", "io", "storage"]
+}

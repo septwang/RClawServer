@@ -1,0 +1,13 @@
+{
+  "name": "consolidate_memories",
+  "description": "Scan the long-term memory library, merge semantically similar memories, and delete duplicate entries.",
+  "usage": "Use when you need to organize the memory library, clean up duplicate memories, and reduce redundancy.",
+  "parameters": [
+    { "name": "similarity_threshold", "type": "number", "required": false, "description": "Similarity threshold (0-1), default 0.85, if it exceeds this value, it is considered a duplicate" },
+    { "name": "importance", "type": "string", "required": false, "description": "Importance filtering (reserved parameter, not used yet)" }
+  ],
+  "scenarios": "Regularly organize the memory library, clean up duplicate memories, reduce storage redundancy, and optimize search efficiency",
+  "notes": "1. Directly use the vectors in the database to calculate similarity, do not call the vector service\n2. The higher the threshold, the more conservative, only merge memories that are almost completely the same\n3. Keep the first memory, delete the subsequent duplicate items\n4. It is recommended to execute regularly to keep the memory library tidy",
+  "example": { "similarity_threshold": 0.9 },
+  "tags": ["memory", "maintenance", "deduplication", "cleanup"]
+}

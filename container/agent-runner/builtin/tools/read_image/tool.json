@@ -1,0 +1,43 @@
+{
+  "name": "read_image",
+  "description": "Safely read the image file in the Agent workspace media directory, extract text or describe the content of the picture through the local visual model. The original image will not be returned to the LLM, and the automatic de-sensitization processing will be performed.",
+  "usage": "Use when you need to describe the content of the picture, extract the text of the picture to the model. The visual model will automatically replace the names, amounts, etc. with ***.",
+  "parameters": [
+    {
+      "name": "path",
+      "type": "string",
+      "required": true,
+      "description": "Image file name (relative to /workspace/group/media directory). Only Image file name will be fine"
+    },
+    {
+      "name": "semantic_deep",
+      "type": "boolean",
+      "required": false,
+      "description": "Whether to perform deep semantic redaction (only effective when mask=true)"
+    },
+    {
+      "name": "mask",
+      "type": "boolean",
+      "required": false,
+      "description": "Whether to redact (two-level: regex + semantic). Default false = do NOT redact, return original text to Agent (otherwise order numbers etc. get masked and unreadable)"
+    },
+    {
+      "name": "project_id",
+      "type": "string",
+      "required": false,
+      "description": "Optional Project id. When provided, paths/filenames are resolved in the shared /workspace/project/<project_id>/ directory instead of the private media directory. Requires Project membership (viewer is read-only)."
+    }
+  ],
+  "scenarios": "Read the text of the picture, describe the content of the picture",
+  "notes": "1. Only the images in the /workspace/group/media directory can be read\n2. Supported formats: png, jpg, jpeg, gif, webp, bmp\n3. Path traversal attacks will be automatically intercepted\n4. mask 默认 false：返回未脱敏原文（订单号等可读）。mask=true 才脱敏（names/amounts/phones → ***）\n5. The original image data will not be returned to the LLM, only used internally in the container",
+  "example": {
+    "path": "screenshot.png"
+  },
+  "tags": [
+    "image",
+    "vision",
+    "ocr",
+    "privacy",
+    "read"
+  ]
+}

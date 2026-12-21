@@ -1,0 +1,13 @@
+{
+  "name": "search_tools",
+  "description": "Semantic search for related tools in the tool library.",
+  "usage": "When you are not sure what tool to use, or want to know about the tool's functionality, use this tool.",
+  "parameters": [
+    { "name": "query", "type": "string", "required": true, "description": "Query content, describe what kind of tool is needed" },
+    { "name": "limit", "type": "number", "required": false, "description": "The number of results to return, default 5, maximum 10" }
+  ],
+  "scenarios": "Find suitable tools, understand tool usage, discover new features",
+  "notes": "1. Return the list of matched tools\n2. Contains tool name, description, parameters, example\n3. Sort by semantic similarity",
+  "example": { "query": "The tool for searching memories" },
+  "tags": ["tool", "search", "discovery", "help"]
+}

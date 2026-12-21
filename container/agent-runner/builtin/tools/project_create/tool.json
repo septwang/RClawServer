@@ -1,0 +1,14 @@
+{
+  "name": "project_create",
+  "description": "Create a Project owned by this Agent. description is required and cannot be empty. You can optionally pass an initial milestone / assignment breakdown.",
+  "usage": "Create a Project. Optionally include milestones and assignments at creation time; they can also be added later.",
+  "parameters": [
+    { "name": "name", "type": "string", "required": true, "description": "Project name" },
+    { "name": "description", "type": "string", "required": true, "description": "Project description / goal. Must not be empty." },
+    { "name": "milestones", "type": "array", "required": false, "description": "Optional initial breakdown: [{ title, description?, assignments?: [{ title, description?, assignee_agent_id?, children?: AssignmentSeed[] }] }]" }
+  ],
+  "scenarios": "Start a new Project, optionally with a milestone and assignment breakdown",
+  "notes": "description is required and cannot be empty. The creating Agent becomes owner. Initial assignees are limited to project participants (at creation only the owner).",
+  "example": { "name": "Apollo", "description": "Ship the new research dashboard", "milestones": [{ "title": "Phase 1", "assignments": [{ "title": "Collect requirements" }] }] },
+  "tags": ["project", "create", "management"]
+}

@@ -1,0 +1,43 @@
+{
+  "name": "ask_user",
+  "description": "Ask the user one or more multiple-choice questions and block until the user answers. Use it when you are CONFUSED about how to proceed, when the user must DECIDE, or when you need the user to choose between options before you can continue.",
+  "usage": "When you are unsure/confused about how to proceed, when you need the user to decide, or when you need the user to make a choice (pick one of several options, confirm a preference, answer a short questionnaire), call this tool with 1-10 questions. The call blocks until the user answers, cancels, or the 30-minute timeout is reached.",
+  "parameters": [
+    {
+      "name": "questions",
+      "type": "array",
+      "required": true,
+      "description": "Array of 1 to 10 questions. Each item: { id (required, unique string), question (required, the question text), header (optional short title), options (optional array of { label (required), description (optional) }), multi_select (optional boolean, default false = single choice) }. Append \" (Recommended)\" to the label of a recommended option. Example: { questions: [{ id: \"q1\", question: \"今晚吃什么？\", options: [{ label: \"兰州拉面 (Recommended)\", description: \"快、稳\" }, { label: \"火锅\" }], multi_select: false }] }"
+    }
+  ],
+  "scenarios": "You are confused/stuck and a human decision would unblock you; let the user pick from options; confirm a plan or preference; collect a short questionnaire; disambiguate between alternatives",
+  "notes": "1. At most 10 questions per call; question id must be unique inside one call\n2. The tool blocks until the user submits, cancels, or the 30-minute timeout fires\n3. Answer item shapes: picked options = { id, selected: [\"label\", ...] } (single or multi select); typed answer = { id, selected: [], custom: \"free text\" }; explicit skip = { id, selected: [], skipped: true }\n4. selected and custom are mutually exclusive (never both); skipped: true means the user tapped Skip for that question, i.e. the user does not want to answer it\n5. Settled batches return { answers: [...] } — both submitted and timed-out. Questions still unanswered when the 30-minute timeout fires are filled in as { id, selected: [] } with no skipped flag\n6. When the user cancels the batch (✕) or the turn is cancelled, the tool returns { cancelled: true }\n7. No timeout parameter: the limit is fixed at 30 minutes",
+  "example": {
+    "questions": [
+      {
+        "id": "q1",
+        "header": "晚餐",
+        "question": "今晚吃什么？",
+        "options": [
+          {
+            "label": "兰州拉面 (Recommended)",
+            "description": "快、稳"
+          },
+          {
+            "label": "火锅"
+          }
+        ],
+        "multi_select": false
+      }
+    ]
+  },
+  "tags": [
+    "ask",
+    "question",
+    "user",
+    "interaction",
+    "choice",
+    "input",
+    "questionnaire"
+  ]
+}

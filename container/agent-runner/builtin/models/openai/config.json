@@ -1,0 +1,9 @@
+{
+  "name": "OpenAI",
+  "defaultModel": "gpt-5.5",
+  "defaultBaseUrl": "https://api.openai.com/v1",
+  "temperature" : 0.7,
+  "maxTokens" : 128000,
+  "requiresApiKey": true,
+  "description": "人类智慧结晶，绝对的领跑者，科研场景首选。"
+}

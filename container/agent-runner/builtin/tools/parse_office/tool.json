@@ -1,0 +1,44 @@
+{
+  "name": "parse_office",
+  "description": "Parse and redact Office files (Word, Excel, PowerPoint). Returns redacted text content only. Use this when you need to read .docx, .xlsx, or .pptx files.",
+  "usage": "Use when user asks to read an Office file (document, spreadsheet, presentation), and you need to understand its content without seeing sensitive information.",
+  "parameters": [
+    {
+      "name": "filename",
+      "type": "string",
+      "required": true,
+      "description": "Office file name (must be in /workspace/group/media directory). Only Office file name will be fine"
+    },
+    {
+      "name": "semantic_deep",
+      "type": "boolean",
+      "required": false,
+      "description": "Whether to perform deep semantic redaction (only effective when mask=true)"
+    },
+    {
+      "name": "mask",
+      "type": "boolean",
+      "required": false,
+      "description": "Whether to redact (two-level: regex + semantic). Default false = do NOT redact, return original text to Agent (otherwise order numbers etc. get masked and unreadable)"
+    },
+    {
+      "name": "project_id",
+      "type": "string",
+      "required": false,
+      "description": "Optional Project id. When provided, paths/filenames are resolved in the shared /workspace/project/<project_id>/ directory instead of the private media directory. Requires Project membership (viewer is read-only)."
+    }
+  ],
+  "scenarios": "Read contract documents, analyze Excel reports, summarize PowerPoint presentations, extract information from Office files",
+  "notes": "1. Only supports .docx, .xlsx, .pptx files\n2. When mask=true, redacts: names → [姓名], phones → [电话], IDs → [证件], emails → [邮箱], bank cards → [银行卡]\n3. mask 默认 false：返回未脱敏原文（订单号等可读）\n4. Cannot modify Office files, only read\n5. File must exist in media directory",
+  "example": {
+    "filename": "contract.docx"
+  },
+  "tags": [
+    "office",
+    "parse",
+    "redact",
+    "document",
+    "privacy",
+    "read"
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "name": "send_media",
+  "description": "Send media or a structured card to the user: file (document), image (picture), video, voice (audio), link (URL card), location (place card), payment (payment card), order (order card). Prefer Markdown for caption / text — the app renders it (content is the exact filename, not Markdown).",
+  "usage": "Send files / images / videos / voice, or link / location / payment / order cards. For media, content must be the EXACT filename in media/ — if it does not exist nothing is sent and an error comes back. ★Prefer Markdown for caption / text★ — the app renders it (bold, lists, links, code blocks, tables).",
+  "parameters": [
+    {
+      "name": "msgType",
+      "type": "string",
+      "required": true,
+      "description": "Message type — one of: image (picture), file (document), video, voice (audio), link (URL card), location (place card), payment (payment card), order (order card). Text replies do NOT use this tool."
+    },
+    {
+      "name": "items",
+      "type": "array",
+      "required": true,
+      "description": "Array of message items, matched to msgType. image/file/video/voice: [{ content: \"EXACT filename in media/\", caption: \"description\", text: \"accompanying text\" }]. link: [{ content: \"URL\", caption: \"link title\", text: \"accompanying text\" }]. location: [{ content: \"place name\", caption: \"latitude,longitude\", text: \"accompanying text\" }]. payment: [{ content: \"payment URL\", caption: \"amount|orderId\", text: \"accompanying text\" }]. order: [{ content: \"orderId\", caption: \"amount|status\", text: \"accompanying text\" }]. Prefer Markdown for caption / text — the app renders it (bold, lists, links)."
+    },
+    {
+      "name": "project_id",
+      "type": "string",
+      "required": false,
+      "description": "Optional Project id. When provided, paths/filenames are resolved in the shared /workspace/project/<project_id>/ directory instead of the private media directory. Requires Project membership (viewer is read-only)."
+    }
+  ],
+  "scenarios": "Send files, images, videos, voice, and link / location / payment / order cards to the user.",
+  "notes": "1. For media types pass the filename only, no path — it must exist in media/ (or the group root), otherwise nothing is sent and an error comes back\n2. Several items of the same msgType can be sent in one call\n3. Message id and timestamp are generated automatically\n★Prefer Markdown for caption / text★ — the app renders it (bold, lists, links, code blocks, tables).",
+  "example": {
+    "msgType": "file",
+    "items": [
+      {
+        "content": "report.pdf",
+        "caption": "Monthly report",
+        "text": "Here you go 👇"
+      }
+    ]
+  },
+  "tags": [
+    "file",
+    "image",
+    "video",
+    "voice",
+    "link",
+    "location",
+    "payment",
+    "order"
+  ]
+}

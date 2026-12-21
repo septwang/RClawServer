@@ -1,0 +1,13 @@
+{
+  "name": "list_memories",
+  "description": "List all memories in the long-term memory library, support filtering by importance.",
+  "usage": "Use when the user wants to know \"what I remembered\", view the memory library overview, or debug memory content.",
+  "parameters": [
+    { "name": "importance", "type": "string", "required": false, "description": "Importance filtering: high / medium / low, if not passed, return all" },
+    { "name": "limit", "type": "number", "required": false, "description": "Return number, default 50" }
+  ],
+  "scenarios": "View all memories, filter memories by importance, understand the memory library overview, debug memory functionality",
+  "notes": "1. Not involved in vectorization, ordinary database query\n2. Return results in descending order of time (the latest first)\n3. If you need semantic search, please use the recall tool\n4. If you need to delete memory, please use the forget tool",
+  "example": { "importance": "high", "limit": 20 },
+  "tags": ["memory", "list", "query", "view"]
+}

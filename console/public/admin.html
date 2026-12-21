@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>超级管理员 · RClaw 数据中台</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">
+    RClaw 数据中台 <span>超级管理员</span>
+  </div>
+  <div class="who">
+    <span id="whoami">—</span>
+    <button class="ghost sm" onclick="changeOwnName()">修改姓名</button>
+    <button class="ghost sm" onclick="logout()">退出</button>
+  </div>
+</div>
+
+<div class="wrap">
+  <div id="msg" class="msg"></div>
+
+  <!-- ============ 公司信息 ============ -->
+  <div class="card">
+    <h2>公司信息</h2>
+    <p class="hint">本实例所属公司。一个实例就是一个公司，各公司跑在自己的机器上。</p>
+    <div class="row">
+      <div class="field">
+        <label for="cName">公司名称</label>
+        <input id="cName" placeholder="公司名称">
+      </div>
+      <div class="field">
+        <label for="cRemark">备注（可选）</label>
+        <input id="cRemark" placeholder="联系人、合同号等">
+      </div>
+    </div>
+    <button id="saveCompanyBtn" onclick="saveCompany()">保存</button>
+  </div>
+
+  <!-- ============ 公司管理员 ============ -->
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap">
+      <div>
+        <h2>公司管理员</h2>
+        <p class="hint" style="margin-bottom:0">
+          一个公司只有一个管理员。他负责更换 API Key、创建和管理员工账号。
+        </p>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <button id="assignBtn" onclick="openAdmin()">分配管理员</button>
+        <button id="renameAdminBtn" class="ghost" onclick="renameAdmin()" style="display:none">修改姓名</button>
+        <button id="delAdminBtn" class="ghost" onclick="deleteAdmin()" style="display:none">删除</button>
+      </div>
+    </div>
+    <dl class="kv" id="adminInfo" style="margin-top:18px">
+      <dt>状态</dt>
+      <dd id="adminStatus">—</dd>
+    </dl>
+  </div>
+
+  <!-- ============ 百炼 API Key ============ -->
+  <div class="card">
+    <h2>百炼 API Key</h2>
+    <p class="hint">
+      RClaw 调用阿里云百炼（embedding / vision）用的 Key，保存在实例的
+      <code id="envPath">.env</code> 里。<strong>首次部署就在这里配</strong>；
+      之后公司管理员也能在自己的页面更换。
+      <br><strong>更换后需要重启 RClaw 实例才会生效。</strong>
+    </p>
+
+    <dl class="kv" style="margin-bottom:18px">
+      <dt>当前 Key</dt>
+      <dd id="apiKeyMasked">—</dd>
+      <dt>员工数量</dt>
+      <dd id="employeeCount">—</dd>
+    </dl>
+
+    <div class="field">
+      <label for="newApiKey">填入新的 API Key（sk- 开头）</label>
+      <input id="newApiKey" type="text" placeholder="sk-xxxxxxxxxxxxxxxxxxxxxxxx" autocomplete="off">
+    </div>
+    <button id="saveKeyBtn" onclick="saveApiKey()">保存并写入 .env</button>
+  </div>
+
+  <!-- ============ 实例状态 ============ -->
+  <div class="card" id="instanceCard"></div>
+
+  <!-- ============ Agent 数量上限 ============ -->
+  <div class="card">
+    <h2>Agent 数量上限</h2>
+    <p class="hint">
+      每个员工最多能建几个 Agent。改完<strong>立即生效</strong>，公司管理员看不到也改不了这一项。
+    </p>
+    <div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">
+      <div class="field" style="max-width:180px;margin:0">
+        <label>全局默认</label>
+        <input id="agentLimitGlobal" type="number" min="0" max="100">
+      </div>
+      <button onclick="saveAgentLimitGlobal()">保存全局</button>
+    </div>
+    <div style="margin-top:16px;max-height:260px;overflow:auto">
+      <table>
+        <thead><tr><th>员工</th><th style="width:120px">上限</th><th style="width:170px">操作</th></tr></thead>
+        <tbody id="agentLimitRows"><tr><td colspan="3" class="empty">加载中…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ============ 审计日志 ============ -->
+  <div class="card">
+    <h2>审计日志</h2>
+    <p class="hint">所有登录、建号、换 Key 等敏感操作都在这里留痕。</p>
+    <div style="max-height:340px;overflow:auto">
+      <table>
+        <thead><tr><th style="width:160px">时间</th><th>操作者</th><th>动作</th><th>详情</th></tr></thead>
+        <tbody id="logRows"><tr><td colspan="4" class="empty">加载中…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- 分配 / 重置管理员 -->
+<div class="modal-mask" id="adminMask">
+  <div class="modal">
+    <h3 id="adminModalTitle">分配管理员</h3>
+    <p class="hint" id="adminModalHint"></p>
+    <div class="field">
+      <label>管理员邮箱</label>
+      <input id="aEmail" type="email" placeholder="admin@customer.com" autocomplete="off">
+    </div>
+    <div class="field">
+      <label>管理员姓名</label>
+      <input id="aName" placeholder="张三" autocomplete="off" maxlength="50">
+    </div>
+    <div class="field">
+      <label>密码（留空则自动生成）</label>
+      <input id="aPassword" type="text" placeholder="留空自动生成 16 位随机密码" autocomplete="off">
+    </div>
+    <div class="modal-actions">
+      <button class="ghost" onclick="closeModal('adminMask')">取消</button>
+      <button id="adminBtn" onclick="doAssign()">确定</button>
+    </div>
+  </div>
+</div>
+
+<!-- 密码回显 -->
+<div class="modal-mask" id="pwdMask">
+  <div class="modal">
+    <h3>管理员账号已就绪</h3>
+    <p class="hint">密码只显示这一次，请立即复制并转交给客户。</p>
+    <div class="field">
+      <label>邮箱</label>
+      <input id="pwdEmail" readonly>
+    </div>
+    <div class="field">
+      <label>密码</label>
+      <input id="pwdValue" readonly onclick="this.select()">
+    </div>
+    <div class="modal-actions">
+      <button class="ghost" onclick="closeModal('pwdMask')">关闭</button>
+      <button onclick="copyPwd()">复制密码</button>
+    </div>
+  </div>
+</div>
+
+<script src="/common.js"></script>
+<script>
+let state = null;
+
+function openModal(id) { document.getElementById(id).classList.add('show'); }
+function closeModal(id) { document.getElementById(id).classList.remove('show'); }
+
+(async function () {
+  const user = await requireSession('super_admin');
+  if (!user) return;
+  document.getElementById('whoami').textContent = (user.name ? user.name + ' · ' : '') + user.email;
+  await load();
+  await loadAgentLimit();
+  await loadLogs();
+  initInstanceCard('instanceCard');
+})();
+
+async function load() {
+  try {
+    state = await api('/api/admin/company');
+    document.getElementById('cName').value = state.company.name || '';
+    document.getElementById('cRemark').value = state.company.remark || '';
+    document.getElementById('envPath').textContent = state.paths.instanceEnv;
+
+    document.getElementById('apiKeyMasked').textContent =
+      state.apiKey.configured ? state.apiKey.masked : '未配置';
+    document.getElementById('employeeCount').textContent = `${state.employeeCount} 人`;
+
+    const a = state.admin;
+    document.getElementById('adminStatus').textContent = a
+      ? `${a.name || '未设置姓名'}　${a.email}　${a.status === 'active' ? '正常' : '已停用'}　最近登录：${a.lastLoginAt ? fmtTime(a.lastLoginAt) : '从未登录'}`
+      : '尚未分配';
+    document.getElementById('assignBtn').textContent = a ? '重置管理员' : '分配管理员';
+    document.getElementById('renameAdminBtn').style.display = a ? '' : 'none';
+    document.getElementById('delAdminBtn').style.display = a ? '' : 'none';
+  } catch (err) {
+    showMsg(err.message, 'err');
+  }
+}
+
+async function saveCompany() {
+  const name = document.getElementById('cName').value.trim();
+  if (!name) { showMsg('公司名称不能为空', 'err'); return; }
+  const btn = document.getElementById('saveCompanyBtn');
+  btn.disabled = true;
+  try {
+    await api('/api/admin/company', {
+      method: 'PATCH',
+      body: { name, remark: document.getElementById('cRemark').value.trim() },
+    });
+    showMsg('已保存', 'ok');
+    await load();
+    await loadLogs();
+  } catch (err) {
+    showMsg(err.message, 'err');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+/* ---------- 更换 API Key ---------- */
+async function saveApiKey() {
+  const input = document.getElementById('newApiKey');
+  const key = input.value.trim();
+  if (!key) { showMsg('请填写新的 API Key', 'err'); return; }
+  if (!key.startsWith('sk-')) { showMsg('百炼 API Key 应以 sk- 开头', 'err'); return; }
+
+  const btn = document.getElementById('saveKeyBtn');
+  btn.disabled = true;
+  btn.textContent = '写入中…';
+  try {
+    const res = await api('/api/admin/company/api-key', {
+      method: 'PUT',
+      body: { apiKey: key },
+    });
+    input.value = '';
+    showMsg(res.message, res.restartRequired ? 'warn' : 'ok');
+    await load();
+    await loadLogs();
+  } catch (err) {
+    showMsg(err.message, 'err');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '保存并写入 .env';
+  }
+}
+
+/* ---------- 分配管理员 ---------- */
+function openAdmin() {
+  const a = state && state.admin;
+  document.getElementById('adminModalTitle').textContent = a ? '重置管理员' : '分配管理员';
+  document.getElementById('adminModalHint').textContent = a
+    ? `当前管理员是 ${a.email}，保存后将覆盖其邮箱与密码。`
+    : '密码留空则自动生成。';
+  document.getElementById('aEmail').value = (a && a.email) || '';
+  document.getElementById('aName').value = (a && a.name) || '';
+  document.getElementById('aPassword').value = '';
+  openModal('adminMask');
+}
+
+async function doAssign() {
+  const email = document.getElementById('aEmail').value.trim();
+  const name = document.getElementById('aName').value.trim();
+  const password = document.getElementById('aPassword').value;
+  if (!email) { showMsg('请填写管理员邮箱', 'err'); return; }
+  if (!name) { showMsg('请填写管理员姓名', 'err'); return; }
+  const btn = document.getElementById('adminBtn');
+  btn.disabled = true;
+  try {
+    const res = await api('/api/admin/company/admin', {
+      method: 'POST',
+      body: { email, name, password: password || undefined },
+    });
+    closeModal('adminMask');
+    if (res.generatedPassword) {
+      document.getElementById('pwdEmail').value = res.admin.email;
+      document.getElementById('pwdValue').value = res.generatedPassword;
+      openModal('pwdMask');
+    } else {
+      showMsg(`管理员 ${email} 已保存`, 'ok');
+    }
+    await load();
+    await loadLogs();
+  } catch (err) {
+    showMsg(err.message, 'err');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function deleteAdmin() {
+  if (!confirm('确定删除公司管理员？删除后该公司将无人能更换 API Key。')) return;
+  try {
+    await api('/api/admin/company/admin', { method: 'DELETE' });
+    showMsg('已删除', 'ok');
+    await load();
+    await loadLogs();
+  } catch (err) {
+    showMsg(err.message, 'err');
+  }
+}
+
+async function renameAdmin() {
+  if (!state || !state.admin) return;
+  const input = window.prompt('请输入公司管理员姓名', state.admin.name || '');
+  if (input === null) return;
+  const name = String(input).trim();
+  if (!name) { showMsg('请填写管理员姓名', 'err'); return; }
+  if (name.length > 50) { showMsg('姓名不能超过 50 个字符', 'err'); return; }
+  try {
+    await api('/api/admin/company/admin', { method: 'PATCH', body: { name } });
+    showMsg('管理员姓名已修改', 'ok');
+    await load();
+    await loadLogs();
+  } catch (err) {
+    showMsg(err.message, 'err');
+  }
+}
+
+function copyPwd() {
+  const el = document.getElementById('pwdValue');
+  el.select();
+  document.execCommand('copy');
+  showMsg('密码已复制到剪贴板', 'ok');
+}
+
+/* ---------- 日志 ---------- */
+async function loadLogs() {
+  const tbody = document.getElementById('logRows');
+  try {
+    const { logs } = await api('/api/admin/audit-logs?limit=100');
+    if (!logs.length) { tbody.innerHTML = '<tr><td colspan="4" class="empty">暂无记录</td></tr>'; return; }
+    tbody.innerHTML = logs.map((l) => `
+      <tr>
+        <td class="mono" style="font-size:12px">${fmtTime(l.created_at)}</td>
+        <td>${escapeHtml(l.user_email || '—')}</td>
+        <td><span class="tag">${escapeHtml(l.action)}</span></td>
+        <td style="color:var(--text-dim);font-size:12px">${escapeHtml(l.detail || '')}</td>
+      </tr>`).join('');
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="4" class="empty">${escapeHtml(err.message)}</td></tr>`;
+  }
+}
+
+/* ============================================================
+   Agent 数量上限（仅超管）
+   ============================================================ */
+async function loadAgentLimit() {
+  const tbody = document.getElementById('agentLimitRows');
+  try {
+    const d = await api('/api/admin/agent-limit');
+    document.getElementById('agentLimitGlobal').value = d.global;
+    if (!d.employees.length) {
+      tbody.innerHTML = '<tr><td colspan="3" class="empty">还没有员工</td></tr>';
+      return;
+    }
+    tbody.innerHTML = d.employees.map((e) => `
+      <tr>
+        <td>
+          <div style="font-weight:500">${escapeHtml(e.name || e.email)}</div>
+          ${e.name ? `<div style="color:var(--text-dim);font-size:12px">${escapeHtml(e.email)}</div>` : ''}
+        </td>
+        <td>
+          <input class="lim" data-uid="${e.id}" type="number" min="0" max="100" value="${e.limit}" style="width:76px">
+          ${e.overridden ? '<span class="tag" style="margin-left:6px">已覆盖</span>' : ''}
+        </td>
+        <td>
+          <button class="ghost sm" onclick="saveAgentLimitUser('${e.id}')">保存</button>
+          ${e.overridden ? `<button class="ghost sm" onclick="resetAgentLimitUser('${e.id}')">恢复默认</button>` : ''}
+        </td>
+      </tr>`).join('');
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="3" class="empty">${escapeHtml(err.message)}</td></tr>`;
+  }
+}
+
+async function saveAgentLimitGlobal() {
+  const n = Number(document.getElementById('agentLimitGlobal').value);
+  try {
+    await api('/api/admin/agent-limit', { method: 'PUT', body: { global: n } });
+    showMsg('全局上限已保存', 'ok');
+    await loadAgentLimit();
+    await loadLogs();
+  } catch (err) { showMsg(err.message, 'err'); }
+}
+
+async function saveAgentLimitUser(userId) {
+  const input = document.querySelector(`.lim[data-uid="${userId}"]`);
+  if (!input) return;
+  try {
+    await api('/api/admin/agent-limit', { method: 'PUT', body: { userId, limit: Number(input.value) } });
+    showMsg('已保存（覆盖全局）', 'ok');
+    await loadAgentLimit();
+    await loadLogs();
+  } catch (err) { showMsg(err.message, 'err'); }
+}
+
+async function resetAgentLimitUser(userId) {
+  try {
+    await api('/api/admin/agent-limit', { method: 'PUT', body: { userId, limit: null } });
+    showMsg('已恢复跟全局走', 'ok');
+    await loadAgentLimit();
+    await loadLogs();
+  } catch (err) { showMsg(err.message, 'err'); }
+}
+
+</script>
+</body>
+</html>

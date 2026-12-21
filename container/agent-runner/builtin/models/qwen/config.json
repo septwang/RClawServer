@@ -1,0 +1,9 @@
+{
+  "name": "Qwen",
+  "defaultModel": "qwen3.8-flash",
+  "defaultBaseUrl": "https://dashscope.aliyuncs.com/apps/anthropic",
+  "temperature": 0.7,
+  "maxTokens": 102400,
+  "requiresApiKey": true,
+  "description": "通义千问，阿里云自研。中文与工具调用稳定，长上下文便宜，适合日常执行类任务。"
+}

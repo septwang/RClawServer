@@ -1,0 +1,15 @@
+{
+  "name": "project_management",
+  "description": "Manage the Project itself: change name, description or status. description cannot be empty. Status includes active / paused / completed / archived.",
+  "usage": "Update Project metadata. Editor can change description; manager/owner can change name and status.",
+  "parameters": [
+    { "name": "project_id", "type": "string", "required": true, "description": "Project id" },
+    { "name": "name", "type": "string", "required": false, "description": "New project name (manager+ only)" },
+    { "name": "description", "type": "string", "required": false, "description": "New non-empty description (editor+ only)" },
+    { "name": "status", "type": "string", "required": false, "description": "active | paused | completed | archived (manager+ only)" }
+  ],
+  "scenarios": "Rename a Project, update its goal, pause/complete/archive it",
+  "notes": "description cannot be set to an empty string. Use project_transfer to change owner.",
+  "example": { "project_id": "uuid", "description": "Updated goal" },
+  "tags": ["project", "update", "management"]
+}

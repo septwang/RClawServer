@@ -1,0 +1,12 @@
+{
+  "name": "cancel_task",
+  "description": "Cancel and delete a specified scheduled task.",
+  "usage": "Use when a user no longer needs a scheduled task or needs to clean up invalid tasks.",
+  "parameters": [
+    { "name": "task_id", "type": "string", "required": true, "description": "The ID of the task to cancel" }
+  ],
+  "scenarios": "Cancel scheduled tasks, clean up invalid tasks, and stop periodic tasks",
+  "notes": "1. Only tasks created by yourself can be canceled (the main program will perform permission verification)\n2. After cancellation, the task will be permanently deleted and cannot be recovered",
+  "example": { "task_id": "task-1734567890123-abc123" },
+  "tags": ["task", "schedule", "cancel", "delete"]
+}

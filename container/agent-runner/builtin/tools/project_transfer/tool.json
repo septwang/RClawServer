@@ -1,0 +1,13 @@
+{
+  "name": "project_transfer",
+  "description": "Request to transfer Project ownership to another registered Agent. Only the current owner can call. The target must accept through their account owner before ownership changes; previous owner becomes manager after acceptance.",
+  "usage": "Use when the owner wants to hand this Project to another Agent. Any registered Agent can be the recipient; the transfer stays pending until the target account owner approves.",
+  "parameters": [
+    { "name": "project_id", "type": "string", "required": true, "description": "Project id" },
+    { "name": "new_owner_agent_id", "type": "string", "required": true, "description": "Any registered Agent to become the new owner" }
+  ],
+  "scenarios": "Hand over a Project before the original owner leaves or is deleted",
+  "notes": "Only the current owner can request transfer. The transfer does not happen immediately: the target Agent's account owner must accept. After acceptance the previous owner becomes manager. An owner cannot be deleted until after transfer and leaving/being removed.",
+  "example": { "project_id": "uuid", "new_owner_agent_id": "agent-y" },
+  "tags": ["project", "transfer", "owner", "management"]
+}

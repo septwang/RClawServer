@@ -1,0 +1,35 @@
+{
+  "name": "list_files",
+  "description": "List files and subdirectories in a directory (one level). Defaults to the private Agent media; pass project_id to list the shared Project directory.",
+  "usage": "Use when you need to discover files or folders in private media or in a Project. Pass project_id to list /workspace/project/<project_id>; pass subpath to enter a subdirectory.",
+  "parameters": [
+    {
+      "name": "project_id",
+      "type": "string",
+      "required": false,
+      "description": "Optional Project id. When provided, list /workspace/project/<project_id>/ instead of the private /workspace/group/media (requires Project membership)."
+    },
+    {
+      "name": "subpath",
+      "type": "string",
+      "required": false,
+      "description": "Optional directory path relative to the selected media/Project root, e.g. reports/2026. Default: root."
+    },
+    {
+      "name": "include_hidden",
+      "type": "boolean",
+      "required": false,
+      "description": "Include names starting with '.' (e.g. .officescript). Default false."
+    },
+    {
+      "name": "limit",
+      "type": "number",
+      "required": false,
+      "description": "Maximum number of entries to return, default 200, max 1000."
+    }
+  ],
+  "scenarios": "Find a document or folder, inspect a Project directory, or check existing files before reading/sending them",
+  "notes": "1. One level only; use subpath to navigate into a subdirectory\n2. Symlinks are not followed/listed\n3. A nonexistent Project id or subpath returns an error; it never creates directories",
+  "example": { "project_id": "project-id", "subpath": "reports" },
+  "tags": ["file", "list", "directory", "media", "project"]
+}

@@ -1,0 +1,13 @@
+{
+  "name": "review_daily_audit",
+  "description": "Review the tool call records of a specified date, analyze high-frequency patterns, and assist in self-optimization.",
+  "usage": "When the Agent needs to review its own work, analyze user behavior, and discover skills that can be沉淀, use this tool.",
+  "parameters": [
+    { "name": "date", "type": "string", "required": false, "description": "The specified date, format YYYY-MM-DD, if not specified, return all" },
+    { "name": "limit", "type": "number", "required": false, "description": "Maximum return record number, default 500, range 1-2000" }
+  ],
+  "scenarios": "Daily self-review, discover high-frequency tool patterns, analyze user behavior, decide whether to沉淀 Skill, view the specific operations of a certain day",
+  "notes": "1. The audit log is stored in the /workspace/group/audit/ directory by date\n2. Only read the file of the current day when a date is specified, the query is faster\n3. If no date is specified, all files will be scanned, the data volume may be large\n4. The insights field provides optimization suggestions\n5. The raw field only returns the last 50 simplified records",
+  "example": { "date": "2026-05-01", "limit": 200 },
+  "tags": ["audit", "analytics", "self-improvement", "monitoring"]
+}

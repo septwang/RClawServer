@@ -1,0 +1,48 @@
+{
+  "name": "vision",
+  "description": "Perform visual understanding on images, including text extraction (OCR), image description, content question answering, multi-image comparison, etc.",
+  "usage": "When you need to extract information from images, understand image content, answer questions about images, or compare multiple images, use this tool.",
+  "parameters": [
+    {
+      "name": "images",
+      "type": "array",
+      "required": true,
+      "description": "Image file names relative to the media directory, supports single or multiple images, e.g. [\"photo.png\"] or [\"a.png\", \"b.png\"]"
+    },
+    {
+      "name": "prompt",
+      "type": "string",
+      "required": true,
+      "description": "Detailed task description, such as 'extract all text in order of reading', 'describe the content of this image', 'compare the difference between these two images'"
+    },
+    {
+      "name": "systemInstruction",
+      "type": "string",
+      "required": false,
+      "description": "System instruction to temporarily change the model's role, such as 'you are a professional OCR text extraction assistant'"
+    },
+    {
+      "name": "project_id",
+      "type": "string",
+      "required": false,
+      "description": "Optional Project id. When provided, paths/filenames are resolved in the shared /workspace/project/<project_id>/ directory instead of the private media directory. Requires Project membership (viewer is read-only)."
+    }
+  ],
+  "scenarios": "OCR text extraction, image description, chart analysis, document understanding, visual question answering, multi-image comparison, multi-page document analysis",
+  "notes": "1. Supports multiple images being passed in at the same time, which can be used for comparison analysis and multi-page document understanding\n2. The more specific and clear the prompt is, the more accurate the result is\n3. systemInstruction can temporarily change the model's role and tone\n4. Pass image file names relative to the media directory; the tool reads the files itself",
+  "example": {
+    "images": [
+      "photo.png"
+    ],
+    "prompt": "Extract all text in order of reading",
+    "systemInstruction": "You are a professional OCR text extraction assistant"
+  },
+  "tags": [
+    "vision",
+    "ocr",
+    "multimodal",
+    "image-understanding",
+    "comparison",
+    "qa"
+  ]
+}

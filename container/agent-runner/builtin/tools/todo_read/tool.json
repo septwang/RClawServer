@@ -1,0 +1,10 @@
+{
+  "name": "todo_read",
+  "description": "Read the current task list (todo list) for this agent. Call this first for every new message to check for an active plan; also use when the user asks what tasks remain, what has been done, or the current plan/progress.",
+  "usage": "Use at the start of every message — user message, internal agent message, or task reminder — to check for an active plan. Also use when the user asks what is still left to do. Returns the latest list written by todo_write. No parameters.",
+  "parameters": [],
+  "scenarios": "Answer the user asking which todos remain or what has been completed; check the current plan before continuing a multi-step task.",
+  "notes": "1. Read-only — does not change the list and does not push any UI update\n2. Returns an empty list when no todo has been written yet (and for an old all-completed list, which counts as empty)\n3. The list is stored in /workspace/group/.todo.json",
+  "example": { "description": "No parameters, just call the tool directly" },
+  "tags": ["todo", "plan", "task", "progress", "state", "read"]
+}

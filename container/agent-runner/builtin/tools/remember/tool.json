@@ -1,0 +1,14 @@
+{
+  "name": "remember",
+  "description": "Save information into the long-term memory library, automatically perform semantic vectorization, and support subsequent semantic retrieval.",
+  "usage": "When you need to remember important information, user preferences, key facts, and dialog points, use this tool. After storage, you can retrieve the information semantically using the recall tool.",
+  "parameters": [
+    { "name": "content", "type": "string", "required": true, "description": "The content to remember, a semantic complete sentence or paragraph is best" },
+    { "name": "importance", "type": "string", "required": false, "description": "Importance level: high / medium / low, default medium" },
+    { "name": "tags", "type": "array", "required": false, "description": "Tag list, such as [\"user preferences\", \"important\"]" }
+  ],
+  "scenarios": "Record user preferences, save important facts, store learning content, remember dialog points, and save information that the user explicitly requires to remember",
+  "notes": "1. content should be a semantic complete sentence or paragraph, so the vectorization effect is best\n2. Memories with higher importance will be returned first when recalled\n3. tags are used for classification retrieval, it is recommended to use meaningful tags\n4. When storing, the embed interface will be automatically called to vectorize",
+  "example": { "content": "The user likes direct and simple answers", "importance": "high", "tags": ["user preferences", "communication style"] },
+  "tags": ["memory", "storage", "save", "vector", "long-term"]
+}

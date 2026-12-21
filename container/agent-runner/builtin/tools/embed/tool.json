@@ -1,0 +1,47 @@
+{
+  "name": "embed",
+  "description": "Convert text, image, or mixed text and image content into semantic vectors, for subsequent retrieval, clustering, or similarity comparison.",
+  "usage": "Use when content needs to be vectorized to be stored in the vector database, semantic search, or calculate content similarity.",
+  "parameters": [
+    {
+      "name": "contents",
+      "type": "array",
+      "required": true,
+      "description": "Content array, each item is { \"type\": \"text\", \"value\": \"text content\" } or { \"type\": \"image\", \"value\": \"image file name relative to the media directory\" }"
+    },
+    {
+      "name": "instruction",
+      "type": "string",
+      "required": false,
+      "description": "Task intention description, such as 'for image and text matching retrieval', 'for semantic similarity calculation', can significantly improve vector precision"
+    },
+    {
+      "name": "project_id",
+      "type": "string",
+      "required": false,
+      "description": "Optional Project id. When provided, paths/filenames are resolved in the shared /workspace/project/<project_id>/ directory instead of the private media directory. Requires Project membership (viewer is read-only)."
+    }
+  ],
+  "scenarios": "Vectorize documents, images into the database, semantic search preprocessing, content similarity calculation, cross-modal retrieval",
+  "notes": "1. Supports pure text, pure image, and mixed text and image, the model will automatically fuse and understand\n2. instruction is optional, but providing an accurate intention description can significantly improve vector quality\n3. The returned vector dimension is determined by the model dynamically\n4. For an image item, pass the file name relative to the media directory; the tool reads the file itself",
+  "example": {
+    "contents": [
+      {
+        "type": "text",
+        "value": "A orange cat is sleeping on the sofa"
+      },
+      {
+        "type": "image",
+        "value": "photo.png"
+      }
+    ],
+    "instruction": "for image and text matching retrieval"
+  },
+  "tags": [
+    "vector",
+    "embedding",
+    "multimodal",
+    "semantic",
+    "retrieval"
+  ]
+}

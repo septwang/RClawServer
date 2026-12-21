@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>公司管理员 · RClaw 数据中台</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">
+    RClaw 数据中台 <span id="companyTag">—</span>
+  </div>
+  <div class="who">
+    <span id="whoami">—</span>
+    <button class="ghost sm" onclick="changeOwnName()">修改姓名</button>
+    <button class="ghost sm" onclick="openChangePassword(false)">修改密码</button>
+    <button class="ghost sm" onclick="logout()">退出</button>
+  </div>
+</div>
+
+<div class="wrap">
+  <div id="msg" class="msg"></div>
+
+  <!-- ================= 员工账号 ================= -->
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap">
+      <div>
+        <h2>员工账号</h2>
+        <p class="hint" style="margin-bottom:0">
+          由你自己创建和维护。员工只能登录查看自己的账号信息，<strong>不能更换 API Key</strong>。
+        </p>
+      </div>
+      <div style="display:flex;gap:8px">
+        <button class="ghost" onclick="importEmployees()">上传表格</button>
+        <button onclick="openEmpCreate()">+ 新建员工</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="padding:0;overflow:hidden">
+    <table>
+      <thead>
+        <tr>
+          <th>员工</th>
+          <th style="width:90px">状态</th>
+          <th>能做什么</th>
+          <th>最近登录</th>
+          <th style="width:290px;text-align:right">操作</th>
+        </tr>
+      </thead>
+      <tbody id="empRows"><tr><td colspan="4" class="empty">加载中…</td></tr></tbody>
+    </table>
+  </div>
+
+  <!-- ================= API Key ================= -->
+  <div class="card">
+    <h2>百炼 API Key</h2>
+    <p class="hint">
+      RClaw 调用阿里云百炼（embedding / vision）用的 Key。
+      它保存在实例的 <code id="envPath">.env</code> 里，本中台不另存副本 ——
+      下面显示的就是读该文件得到的当前值。
+      <strong>更换后需要重启 RClaw 实例才会生效。</strong>
+    </p>
+
+    <dl class="kv" style="margin-bottom:18px">
+      <dt>当前 Key</dt>
+      <dd id="apiKeyMasked">—</dd>
+    </dl>
+
+    <div class="field">
+      <label for="newApiKey">填入新的 API Key（sk- 开头）</label>
+      <input id="newApiKey" type="text" placeholder="sk-xxxxxxxxxxxxxxxxxxxxxxxx" autocomplete="off">
+    </div>
+    <button id="saveKeyBtn" onclick="saveApiKey()">保存并写入 .env</button>
+  </div>
+
+  <!-- ================= 实例状态 ================= -->
+  <div class="card" id="instanceCard"></div>
+
+  <!-- ================= 阿里云账户 ================= -->
+  <div class="card">
+    <h2>阿里云账户</h2>
+    <p class="hint">
+      点击下方按钮会打开阿里云官网对应页面，请在其中<strong>自行登录</strong>后查看余额 / 充值。
+      本中台不接触、也不存储你的阿里云账号凭据。
+    </p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <button class="ghost" onclick="openLink('balance')">查看余额</button>
+      <button onclick="openLink('recharge')">去充值</button>
+    </div>
+  </div>
+
+  <!-- ================= 操作记录 ================= -->
+  <div class="card">
+    <h2>操作记录</h2>
+    <p class="hint">登录、换 Key、增删员工等操作留痕。</p>
+    <div style="max-height:300px;overflow:auto">
+      <table>
+        <thead><tr><th style="width:160px">时间</th><th>操作者</th><th>动作</th></tr></thead>
+        <tbody id="logRows"><tr><td colspan="3" class="empty">加载中…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- 新建员工 -->
+<div class="modal-mask" id="empCreateMask">
+  <div class="modal">
+    <h3>新建员工</h3>
+    <div class="field">
+      <label>邮箱（登录名）</label>
+      <input id="eEmail" type="email" placeholder="employee@company.com" autocomplete="off">
+    </div>
+    <div class="field">
+      <label>姓名</label>
+      <input id="eName" placeholder="张三" autocomplete="off" maxlength="50">
+    </div>
+    <div class="field">
+      <label>密码（留空则自动生成）</label>
+      <input id="ePassword" type="text" placeholder="留空自动生成 16 位随机密码" autocomplete="off">
+    </div>
+    <div class="field">
+      <label>能做什么</label>
+      <div class="perm-templates" id="permTemplates"></div>
+      <div class="perm-editor" id="permEditorCreate"></div>
+    </div>
+    <div class="modal-actions">
+      <button class="ghost" onclick="closeModal('empCreateMask')">取消</button>
+      <button id="empCreateBtn" onclick="doEmpCreate()">创建</button>
+    </div>
+  </div>
+</div>
+
+<!-- 修改权限 -->
+<div class="modal-mask" id="empPermMask">
+  <div class="modal" style="max-width:760px">
+    <h3>修改权限 <span id="empPermWho" style="font-weight:400;color:var(--text-dim);font-size:13px"></span></h3>
+    <p class="hint">勾一次，他名下所有 Agent 都按这个权限走。</p>
+    <div class="perm-templates" id="permTemplatesEdit"></div>
+    <div class="perm-editor" id="permEditorEdit"></div>
+    <div class="modal-actions">
+      <button class="ghost" onclick="closeModal('empPermMask')">取消</button>
+      <button onclick="doEmpPermSave()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 重置员工密码 -->
+<div class="modal-mask" id="empPwdMask">
+  <div class="modal">
+    <h3>重置密码</h3>
+    <p class="hint" id="empPwdHint"></p>
+    <div class="field">
+      <label>新密码（留空则自动生成）</label>
+      <input id="empNewPwd" type="text" placeholder="留空自动生成" autocomplete="off">
+    </div>
+    <div class="modal-actions">
+      <button class="ghost" onclick="closeModal('empPwdMask')">取消</button>
+      <button onclick="doEmpResetPwd()">确认重置</button>
+    </div>
+  </div>
+</div>
+
+<!-- 密码回显 -->
+<div class="modal-mask" id="pwdShowMask">
+  <div class="modal">
+    <h3 id="pwdShowTitle">账号已创建</h3>
+    <p class="hint">密码只显示这一次，请立即复制并转交给对方。</p>
+    <div class="field">
+      <label>邮箱</label>
+      <input id="pwdShowEmail" readonly>
+    </div>
+    <div class="field">
+      <label>密码</label>
+      <input id="pwdShowValue" readonly onclick="this.select()">
+    </div>
+    <div class="modal-actions">
+      <button class="ghost" onclick="closeModal('pwdShowMask')">关闭</button>
+      <button onclick="copyPwdShow()">复制密码</button>
+    </div>
+  </div>
+</div>
+
+<style>
+/* ---------- 权限勾选 ---------- */
+.perm-templates{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.perm-templates button{padding:5px 12px;font-size:12px;border-radius:999px;
+  border:1px solid var(--border);background:transparent;color:var(--text-dim);cursor:pointer}
+.perm-templates button:hover{border-color:var(--accent);color:var(--accent)}
+
+.perm-editor{border:1px solid var(--border);border-radius:10px;max-height:360px;
+  overflow:auto;background:var(--bg-soft)}
+.perm-group + .perm-group{border-top:1px solid var(--border)}
+
+/* 大类行：勾选框 | 名称 | 查看 | 操作 | 箭头 */
+.perm-head{display:grid;grid-template-columns:18px minmax(90px,1fr) auto auto 20px;
+  align-items:center;gap:10px;padding:9px 12px}
+.perm-head .name{font-size:13px;font-weight:500;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.perm-head label{display:flex;align-items:center;gap:5px;font-size:12px;
+  color:var(--text-dim);cursor:pointer;white-space:nowrap}
+.perm-head input[type=checkbox]{margin:0;accent-color:var(--accent)}
+.perm-toggle{background:none;border:none;color:var(--text-dim);cursor:pointer;
+  font-size:11px;padding:2px;line-height:1}
+.perm-toggle:hover{color:var(--accent)}
+
+/* 条目：勾选框 | 名称（固定宽）| 说明（自适应） */
+.perm-items{padding:2px 12px 10px 40px;display:flex;flex-direction:column;gap:6px}
+.perm-items[hidden]{display:none}   /* ⚠️ 必须显式写，否则被 display:flex 覆盖 */
+.perm-items label{display:grid;grid-template-columns:16px 116px minmax(0,1fr);
+  align-items:baseline;gap:8px;font-size:12.5px;color:var(--text-dim);cursor:pointer}
+.perm-items input[type=checkbox]{margin:0;accent-color:var(--accent);align-self:center}
+.perm-items b{color:var(--text);font-weight:500;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.perm-items span{line-height:1.5}
+
+/* 自定义复选框（深色主题下原生是白块） */
+.perm-editor input[type=checkbox]{appearance:none;-webkit-appearance:none;
+  width:16px;height:16px;min-width:16px;box-sizing:border-box;
+  /* ⚠️ 必须清掉全局 input 的 padding（style.css:72 是 width:100% + padding:10px 12px，
+     border-box 下会把复选框撑到 26px 宽，溢出行内网格压住文字） */
+  padding:0;margin:0;border:1px solid var(--border);border-radius:4px;
+  background:var(--bg);cursor:pointer;position:relative;flex:none;align-self:center}
+.perm-editor input[type=checkbox]:hover{border-color:var(--accent)}
+/* 勾和横线用 SVG 背景：靠 background-position:center 天然居中，
+   不用 absolute + 手写 left/top（那个在不同缩放下必偏） */
+.perm-editor input[type=checkbox]:checked{border-color:var(--accent);
+  background:var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.8 8.4l2.9 2.9 5.5-6' fill='none' stroke='%23fff' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/11px 11px no-repeat}
+.perm-editor input[type=checkbox]:indeterminate{border-color:var(--accent);
+  background:var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8h8' fill='none' stroke='%23fff' stroke-width='2.1' stroke-linecap='round'/%3E%3C/svg%3E") center/11px 11px no-repeat}
+</style>
+<script src="/common.js"></script>
+<script>
+let links = null;
+let empPwdTarget = null;
+
+function openModal(id) { document.getElementById(id).classList.add('show'); }
+function closeModal(id) { document.getElementById(id).classList.remove('show'); }
+
+(async function () {
+  const user = await requireSession('company_admin');
+  if (!user) return;
+  document.getElementById('whoami').textContent = (user.name ? user.name + ' · ' : '') + user.email;
+  if (user.companyName) document.getElementById('companyTag').textContent = user.companyName;
+  await loadPermissions().catch(() => {});
+  await loadSummary();
+  await loadEmployees();
+  await loadLogs();
+  initInstanceCard('instanceCard');
+})();
+
+/* ---------- 汇总 ---------- */
+async function loadSummary() {
+  try {
+    const s = await api('/api/company/summary');
+    document.getElementById('companyTag').textContent = s.company.name;
+    document.getElementById('envPath').textContent = s.paths.instanceEnv;
+    document.getElementById('apiKeyMasked').textContent =
+      s.apiKey.configured ? s.apiKey.masked : '未配置';
+  } catch (err) {
+    showMsg(err.message, 'err');
+  }
+}
+
+/* ---------- 换 API Key ---------- */
+async function saveApiKey() {
+  const input = document.getElementById('newApiKey');
+  const key = input.value.trim();
+  if (!key) { showMsg('请填写新的 API Key', 'err'); return; }
+  if (!key.startsWith('sk-')) { showMsg('百炼 API Key 应以 sk- 开头', 'err'); return; }
+
+  const btn = document.getElementById('saveKeyBtn');
+  btn.disabled = true;
+  btn.textContent = '写入中…';
+  try {
+    const res = await api('/api/company/api-key', { method: 'PUT', body: { apiKey: key } });
+    input.value = '';
+    showMsg(res.message, res.restartRequired ? 'warn' : 'ok');
+    await loadSummary();
+    await loadLogs();
+  } catch (err) {
+    showMsg(err.message, 'err');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '保存并写入 .env';
+  }
+}
+
+/* ---------- 阿里云链接 ---------- */
+async function openLink(kind) {
+  try {
+    if (!links) links = await api('/api/company/links');
+    const url = kind === 'recharge' ? links.rechargeUrl : links.balanceUrl;
+    window.open(url, '_blank', 'noopener');
+    showMsg(links.note, 'warn');
+  } catch (err) {
+    showMsg(err.message, 'err');
+  }
+}
+
+/* ---------- 员工 ---------- */
+async function loadEmployees() {
+  const tbody = document.getElementById('empRows');
+  try {
+    const { employees } = await api('/api/company/employees');
+    if (!employees.length) {
+      tbody.innerHTML = '<tr><td colspan="5" class="empty">还没有员工，点右上角「新建员工」开始</td></tr>';
+      return;
+    }
+    tbody.innerHTML = employees.map((e) => `
+      <tr>
+        <td>
+          <div style="font-weight:500">${escapeHtml(e.name || e.email)}</div>
+          ${e.name ? `<div style="color:var(--text-dim);font-size:12px">${escapeHtml(e.email)}</div>` : ''}
+        </td>
+        <td><span class="tag ${e.status === 'active' ? 'ok' : 'danger'}">${e.status === 'active' ? '启用' : '已停用'}</span></td>
+        <td style="font-size:12.5px;color:var(--text-dim)">${permSummary(e.actions)}</td>
+        <td style="color:var(--text-dim);font-size:12.5px">${e.last_login_at ? fmtTime(e.last_login_at) : '从未登录'}</td>
+        <td class="actions">
+          <button class="ghost sm" onclick="renameEmp('${e.id}', '${escapeHtml(e.email)}')">修改姓名</button>
+          <button class="ghost sm" onclick="openEmpPerm('${e.id}', '${escapeHtml(e.email)}', ${JSON.stringify(e.actions || []).replace(/"/g, '&quot;')})">改权限</button>
+          <button class="ghost sm" onclick="openEmpPwd('${e.id}', '${escapeHtml(e.email)}')">重置密码</button>
+          <button class="ghost sm" onclick="toggleEmp('${e.id}', '${e.status}')">${e.status === 'active' ? '停用' : '启用'}</button>
+          <button class="ghost sm" onclick="deleteEmp('${e.id}', '${escapeHtml(e.email)}')">删除</button>
+        </td>
+      </tr>`).join('');
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="4" class="empty">${escapeHtml(err.message)}</td></tr>`;
+  }
+}
+
+function openEmpCreate() {
+  document.getElementById('eEmail').value = '';
+  document.getElementById('eName').value = '';
+  document.getElementById('ePassword').value = '';
+  openModal('empCreateMask');
+  setTimeout(() => document.getElementById('eEmail').focus(), 50);
+}
+
+async function doEmpCreate() {
+  const email = document.getElementById('eEmail').value.trim();
+  if (!email) { showMsg('请填写员工邮箱', 'err'); return; }
+  const name = document.getElementById('eName').value.trim();
+  if (!name) { showMsg('请填写员工姓名', 'err'); return; }
+  const btn = document.getElementById('empCreateBtn');
+  btn.disabled = true;
+  try {
+    const res = await api('/api/company/employees', {
+      method: 'POST',
+      body: {
+        email,
+        name,
+        password: document.getElementById('ePassword').value || undefined,
+        actions: collectPerm('permEditorCreate'),
+      },
+    });
+    closeModal('empCreateMask');
+    if (res.generatedPassword) {
+      showPwd('员工账号已创建', res.employee.email, res.generatedPassword);
+    } else {
+      showMsg(`员工 ${email} 已创建`, 'ok');
+    }
+    await loadEmployees();
+    await loadLogs();
+  } catch (err) {
+    showMsg(err.message, 'err');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+/* 修改员工姓名（公司管理员专用：/api/company 挂载处 requireRole('company_admin')） */
+async function renameEmp(id, email) {
+  const input = window.prompt(`为 ${email} 输入新的姓名`, '');
+  if (input === null) return;
+  const name = String(input).trim();
+  if (!name) { showMsg('请填写员工姓名', 'err'); return; }
+  if (name.length > 50) { showMsg('姓名不能超过 50 个字符', 'err'); return; }
+  try {
+    await api(`/api/company/employees/${id}`, { method: 'PATCH', body: { name } });
+    showMsg('员工姓名已修改', 'ok');
+    await loadEmployees();
+    await loadLogs();
+  } catch (err) {
+    showMsg(err.message, 'err');
+  }
+}
+
+function openEmpPwd(id, email) {
+  empPwdTarget = { id, email };
+  document.getElementById('empPwdHint').textContent = `为 ${email} 设置新密码。`;
+  document.getElementById('empNewPwd').value = '';
+  openModal('empPwdMask');
+}
+
+async function doEmpResetPwd() {
+  const pwd = document.getElementById('empNewPwd').value || undefined;
+  const target = empPwdTarget;
+  try {
+    const res = await api(`/api/company/employees/${target.id}/password`, {
+      method: 'POST',
+      body: { password: pwd },
+    });
+    closeModal('empPwdMask');
+    if (res.generatedPassword) {
+      showPwd('密码已重置', target.email, res.generatedPassword);
+    } else {
+      showMsg('密码已重置', 'ok');
+    }
+    await loadLogs();
+  } catch (err) {
+    showMsg(err.message, 'err');
+  }
+}
+
+async function toggleEmp(id, current) {
+  const next = current === 'active' ? 'disabled' : 'active';
+  try {
+    await api(`/api/company/employees/${id}`, { method: 'PATCH', body: { status: next } });
+    showMsg(next === 'active' ? '已启用' : '已停用（该员工当前会话也会立即失效）', 'ok');
+    await loadEmployees();
+    await loadLogs();
+  } catch (err) {
+    showMsg(err.message, 'err');
+  }
+}
+
+async function deleteEmp(id, email) {
+  if (!confirm(`确定删除员工 ${email}？该操作不可恢复。`)) return;
+  try {
+    await api(`/api/company/employees/${id}`, { method: 'DELETE' });
+    showMsg('已删除', 'ok');
+    await loadEmployees();
+    await loadLogs();
+  } catch (err) {
+    showMsg(err.message, 'err');
+  }
+}
+
+/* ---------- 密码回显 ---------- */
+function showPwd(title, email, password) {
+  document.getElementById('pwdShowTitle').textContent = title;
+  document.getElementById('pwdShowEmail').value = email;
+  document.getElementById('pwdShowValue').value = password;
+  openModal('pwdShowMask');
+}
+
+function copyPwdShow() {
+  const el = document.getElementById('pwdShowValue');
+  el.select();
+  document.execCommand('copy');
+  showMsg('密码已复制到剪贴板', 'ok');
+}
+
+/* ---------- 日志 ---------- */
+async function loadLogs() {
+  const tbody = document.getElementById('logRows');
+  try {
+    const { logs } = await api('/api/company/audit-logs?limit=100');
+    if (!logs.length) { tbody.innerHTML = '<tr><td colspan="3" class="empty">暂无记录</td></tr>'; return; }
+    tbody.innerHTML = logs.map((l) => `
+      <tr>
+        <td class="mono" style="font-size:12px">${fmtTime(l.created_at)}</td>
+        <td>${escapeHtml(l.user_email || '—')}</td>
+        <td><span class="tag">${escapeHtml(l.action)}</span></td>
+      </tr>`).join('');
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="3" class="empty">${escapeHtml(err.message)}</td></tr>`;
+  }
+}
+
+/* ============================================================
+   权限勾选
+   ============================================================ */
+let permData = null;   // { groups: [...], templates: [...] }
+
+async function loadPermissions() {
+  if (permData) return permData;
+  permData = await api('/api/company/permissions');
+  return permData;
+}
+
+function renderTemplates(elId, editorId) {
+  const el = document.getElementById(elId);
+  if (!el || !permData) return;
+  el.innerHTML = permData.templates
+    .map((t) => `<button type="button" title="${escapeHtml(t.desc)}" onclick="applyTemplate('${editorId}', '${t.id}')">${escapeHtml(t.name)}</button>`)
+    .join('');
+}
+
+function renderPermEditor(elId, selected) {
+  const el = document.getElementById(elId);
+  if (!el || !permData) return;
+  const sel = new Set(selected || []);
+  el.innerHTML = permData.groups.map((g) => {
+    const views = g.entries.filter((e) => e.kind === 'view');
+    const ops = g.entries.filter((e) => e.kind === 'op');
+    const fields = g.entries.filter((e) => e.kind === 'field');
+    const items = g.entries.map((e) => `
+      <label>
+        <input type="checkbox" class="pi" value="${escapeHtml(e.key)}" data-kind="${e.kind}" ${sel.has(e.key) ? 'checked' : ''}>
+        <b>${escapeHtml(e.name)}</b>
+        <span>${escapeHtml(e.desc)}</span>
+      </label>`).join('');
+    return `
+      <div class="perm-group" data-group="${escapeHtml(g.group)}">
+        <div class="perm-head">
+          <input type="checkbox" class="pg-all">
+          <span class="name">${escapeHtml(g.group)}</span>
+          ${views.length ? `<label title="这一类只能看"><input type="checkbox" class="pg-kind" data-kind="view"> 查看 ${views.length}</label>` : '<span></span>'}
+          ${ops.length ? `<label title="这一类能改数据"><input type="checkbox" class="pg-kind" data-kind="op"> 操作 ${ops.length}</label>` : '<span></span>'}
+
+          <button type="button" class="perm-toggle" title="展开">▸</button>
+        </div>
+        <div class="perm-items" hidden>${items}</div>
+      </div>`;
+  }).join('');
+  syncGroups(el);
+
+  // 事件委托
+  el.addEventListener('change', (ev) => {
+    const t = ev.target;
+    const group = t.closest('.perm-group');
+    if (!group) return;
+    if (t.classList.contains('pg-all')) {
+      group.querySelectorAll('.pi').forEach((i) => { i.checked = t.checked; });
+    } else if (t.classList.contains('pg-kind')) {
+      const kind = t.dataset.kind;
+      group.querySelectorAll(`.pi[data-kind="${kind}"]`).forEach((i) => { i.checked = t.checked; });
+    }
+    syncGroups(el);
+  });
+  el.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('.perm-toggle');
+    if (!btn) return;
+    const items = btn.closest('.perm-group').querySelector('.perm-items');
+    items.hidden = !items.hidden;
+    btn.textContent = items.hidden ? '▸' : '▾';
+  });
+}
+
+function syncGroups(root) {
+  root.querySelectorAll('.perm-group').forEach((g) => {
+    const all = [...g.querySelectorAll('.pi')];
+    const checked = all.filter((i) => i.checked);
+    const allBox = g.querySelector('.pg-all');
+    allBox.checked = checked.length > 0 && checked.length === all.length;
+    allBox.indeterminate = checked.length > 0 && checked.length < all.length;
+    g.querySelectorAll('.pg-kind').forEach((kb) => {
+      const kind = kb.dataset.kind;
+      const list = all.filter((i) => i.dataset.kind === kind);
+      const on = list.filter((i) => i.checked).length;
+      kb.checked = list.length > 0 && on === list.length;
+      kb.indeterminate = on > 0 && on < list.length;
+    });
+  });
+}
+
+function collectPerm(elId) {
+  const el = document.getElementById(elId);
+  if (!el) return [];
+  return [...el.querySelectorAll('.pi:checked')].map((i) => i.value);
+}
+
+function applyTemplate(elId, templateId) {
+  if (!permData) return;
+  const t = permData.templates.find((x) => x.id === templateId);
+  if (!t) return;
+  const keys = new Set(t.actions);
+  const el = document.getElementById(elId);
+  el.querySelectorAll('.pi').forEach((i) => { i.checked = keys.has(i.value); });
+  syncGroups(el);
+}
+
+function permSummary(actions) {
+  const list = actions || [];
+  if (!list.length) return '<span class="tag" style="color:#d29b00;border-color:#d29b00">待授权</span>';
+  if (!permData) return `${list.length} 项`;
+  const parts = [];
+  for (const g of permData.groups) {
+    const total = g.entries.length;
+    const n = g.entries.filter((e) => list.includes(e.key)).length;
+    if (!n) continue;
+    parts.push(n === total ? `${g.group}全选` : `${g.group} ${n}/${total}`);
+  }
+  return parts.length ? parts.join(' · ') : `${list.length} 项`;
+}
+
+/* ---------- 新建/修改 ---------- */
+async function openEmpCreate() {
+  document.getElementById('eEmail').value = '';
+  document.getElementById('eName').value = '';
+  document.getElementById('ePassword').value = '';
+  await loadPermissions();
+  renderTemplates('permTemplates', 'permEditorCreate');
+  renderPermEditor('permEditorCreate', []);
+  openModal('empCreateMask');
+}
+
+let permEditId = null;
+async function openEmpPerm(id, email, actions) {
+  permEditId = id;
+  document.getElementById('empPermWho').textContent = email;
+  await loadPermissions();
+  renderTemplates('permTemplatesEdit', 'permEditorEdit');
+  renderPermEditor('permEditorEdit', actions);
+  openModal('empPermMask');
+}
+
+async function doEmpPermSave() {
+  if (!permEditId) return;
+  try {
+    await api(`/api/company/employees/${permEditId}`, {
+      method: 'PATCH',
+      body: { actions: collectPerm('permEditorEdit') },
+    });
+    closeModal('empPermMask');
+    showMsg('权限已保存，按新权限立即生效', 'ok');
+    await loadEmployees();
+    await loadLogs();
+  } catch (err) {
+    showMsg(err.message, 'err');
+  }
+}
+
+
+/* ============================================================
+   批量导入员工
+   ============================================================ */
+async function importEmployees() {
+  await loadPermissions();
+  const byName = new Map(permData.templates.map((t) => [t.name, t]));
+  const names = [...byName.keys()].join(' / ');
+
+  mpImportDialog({
+    title: '批量导入员工',
+    templateName: '员工导入模板.csv',
+    template: [
+      ['邮箱', `姓名`, `权限模板（${names}）`],
+      ['zhangsan@company.com', '张三', permData.templates[0].name],
+    ],
+    onRow: async (cells) => {
+      const [email, name, tplName] = cells;
+      const mail = String(email || '').trim();
+      if (!mail) throw new Error('邮箱为空');
+      const t = byName.get(String(tplName || '').trim());
+      if (!t) throw new Error(`权限模板不认识：${tplName}（可选：${names}）`);
+      const r = await api('/api/company/employees', {
+        method: 'POST',
+        body: { email: mail, name: String(name || '').trim() || null, actions: t.actions },
+      });
+      return { email: mail, password: r.generatedPassword };
+    },
+    onDone: (okRows) => {
+      loadEmployees();
+      loadLogs();
+      if (okRows.length) {
+        mpDownloadCsv('员工初始密码.csv', [
+          ['邮箱', '初始密码'],
+          ...okRows.map((r) => [r.email, r.password || '']),
+        ]);
+      }
+    },
+  });
+}
+
+</script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "name": "create_skill",
+  "description": "Create a new Agent Skill, automatically add RW_ prefix, write to the file system and vectorize into LanceDB, for subsequent semantic retrieval and loading.",
+  "usage": "Use when a user requires the creation of a new reusable skill. The created Skill will be vectorized, and subsequent retrieval can be performed through search_skills, and loading can be performed through load_skill.",
+  "parameters": [
+    { "name": "name", "type": "string", "required": true, "description": "Skill name (only letters, numbers, underscores, and hyphens allowed), automatically add RW_ prefix" },
+    { "name": "description", "type": "string", "required": true, "description": "Skill description, used for semantic retrieval" },
+    { "name": "overview", "type": "string", "required": true, "description": "Skill overview, detailed description of what the Skill does" },
+    { "name": "use_cases", "type": "array", "required": true, "description": "List of applicable scenarios for the Skill, each item is a string" },
+    { "name": "steps", "type": "array", "required": true, "description": "Execution steps list, each step is a string" },
+    { "name": "scripts", "type": "array", "required": false, "description": "Optional script files, each item contains name and content. Only .js and .sh extensions are supported" }
+  ],
+  "scenarios": "Create reusable workflows, encapsulate common operations, and build skill libraries",
+  "notes": "1. Skill name will automatically add RW_ prefix, identify as Agent self-created, skip signature verification\n2. Name can only contain letters, numbers, underscores, and hyphens\n3. overview and use_cases are required fields\n4. SKILL.md file is not more than 100KB\n5. Single script is not more than 1MB\n6. Only .js and .sh scripts are supported\n7. After creation, automatically vectorize into LanceDB, and can be semantically retrieved through search_skills",
+  "example": { "name": "analyze_report", "description": "Analyze the daily report and generate a summary", "overview": "Read daily report files, extract key data, and generate summaries", "use_cases": ["Daily report analysis", "Data extraction", "Summary generation"], "steps": ["Read the daily report file", "Extract key data", "Generate a summary"] },
+  "tags": ["skill", "create", "vector", "storage", "RW_"]
+}

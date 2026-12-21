@@ -1,0 +1,28 @@
+{
+  "name": "send_progress",
+  "description": "Send a PROGRESS UPDATE in text to the user while you keep working. This is not the end of the turn — keep going and finish with send_final_reply. Prefer Markdown for any text you write — the app renders it (bold, lists, links, code blocks, tables).",
+  "usage": "Use this to report progress in the middle of a task. The turn stays open: keep working and close it with send_final_reply. ★Prefer Markdown for any text you write★ — the app renders it (bold, lists, links, code blocks, tables).",
+  "parameters": [
+    {
+      "name": "items",
+      "type": "array",
+      "required": true,
+      "description": "Array of message items: [{ content: \"your text\" }]. Prefer Markdown for the text you write. Multiple items are allowed — each becomes its own bubble."
+    }
+  ],
+  "scenarios": "Report progress to the user while you keep working (the turn stays open).",
+  "notes": "1. Text only — files/images/videos/voice and cards go through send_media\n2. The turn stays open after this: keep working and finish with send_final_reply\n3. Message id and timestamp are generated automatically\n★Prefer Markdown for any text you write★ — the app renders it (bold, lists, links, code blocks, tables).",
+  "example": {
+    "items": [
+      {
+        "content": "Found the files, starting to merge them…"
+      }
+    ]
+  },
+  "tags": [
+    "communication",
+    "output",
+    "reply",
+    "progress"
+  ]
+}

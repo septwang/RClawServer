@@ -1,0 +1,10 @@
+{
+  "name": "memory_stats",
+  "description": "Check the statistics of the long-term memory library, including the total number and the distribution by importance.",
+  "usage": "Use when the user wants to know the memory library size or needs to understand the memory distribution.",
+  "parameters": [{ "name": "", "type": "", "required": false, "description": "This tool has no parameters" }],
+  "scenarios": "View the total number of memories, understand the distribution of importance, monitor the memory library size",
+  "notes": "1. Statistics memories table data\n2. Return the total number, the number of groups by importance, the earliest/latest memory time",
+  "example": { "description": "No parameters" },
+  "tags": ["memory", "stats", "monitoring"]
+}

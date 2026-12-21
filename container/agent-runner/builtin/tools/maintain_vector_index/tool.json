@@ -1,0 +1,10 @@
+{
+  "name": "maintain_vector_index",
+  "description": "Maintain the vector index of each table in LanceDB, ensuring semantic search performance.",
+  "usage": "Execute through scheduled tasks to ensure semantic search performance does not decrease with data growth.",
+  "parameters": [{ "name": "", "type": "", "required": false, "description": "This tool has no parameters" }],
+  "scenarios": "Periodically maintain vector indexes, optimize search performance, scheduled tasks",
+  "notes": "1. Maintain 7 tables: conversations, memories, tools, documents, images, summaries, skills\n2. The data needs to reach 256 to create an index\n3. The first index creation may be slow, but subsequent optimization is fast\n4. It is recommended to execute it daily or hourly through schedule_task",
+  "example": { "description": "No parameters" },
+  "tags": ["maintenance", "vector", "index", "lancedb", "performance"]
+}

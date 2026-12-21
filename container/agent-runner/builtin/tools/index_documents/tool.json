@@ -1,0 +1,44 @@
+{
+  "name": "index_documents",
+  "description": "Split documents into chunks and vectorize them, store in the document library for subsequent semantic retrieval. Supports PDF, Word, Excel, PowerPoint, and text files. PDF uses OpenDataLoader rule engine for fast text extraction. Chunks are created by paragraph boundaries for semantic integrity, with size automatically adjusted based on document length. Note: indexing does NOT redact sensitive info — this preserves search accuracy.",
+  "usage": "Use when adding documents (PDF, Office, text files) to the knowledge base for subsequent semantic search. PDF extraction is millisecond-fast using the rule engine. Office documents are extracted using officeparser/exceljs. Documents are split by paragraph boundaries to preserve semantic integrity.",
+  "parameters": [
+    {
+      "name": "filename",
+      "type": "string",
+      "required": true,
+      "description": "Document file name (relative to /workspace/group/media directory). Supports .pdf, .docx, .xlsx, .pptx, and text files. Only Document file name will be fine"
+    },
+    {
+      "name": "chunk_size",
+      "type": "number",
+      "required": false,
+      "description": "Maximum characters per chunk (optional). If not provided, automatically calculated: 300 for short docs, 500 for medium, 800 for long, 1200 for very long."
+    },
+    {
+      "name": "overlap",
+      "type": "number",
+      "required": false,
+      "description": "Overlap characters between chunks (optional). If not provided, defaults to 10% of chunk_size."
+    },
+    {
+      "name": "project_id",
+      "type": "string",
+      "required": false,
+      "description": "Optional Project id. When provided, paths/filenames are resolved in the shared /workspace/project/<project_id>/ directory instead of the private media directory. Requires Project membership (viewer is read-only)."
+    }
+  ],
+  "scenarios": "Build knowledge base, index PDF documents, index Office documents (Word, Excel, PowerPoint), index text files, prepare documents for semantic search and retrieval. Ideal for contracts, reports, spreadsheets, presentations, and any document that benefits from paragraph-level semantic chunking.",
+  "notes": "1. Supports PDF, Office (.docx, .xlsx, .pptx), and common text files (.txt, .md, .json, .csv)\n2. PDF uses OpenDataLoader rule engine for fast, accurate text extraction (millisecond level)\n3. Office documents use officeparser (Word/PPT) and exceljs (Excel) for text extraction\n4. Documents are split by paragraph boundaries first, then merged/split to fit target chunk size\n5. Table structures, headings, and lists are preserved in the output\n6. Chunk size automatically adjusts: 300 (short docs), 500 (medium), 800 (long), 1200 (very long)\n7. Overlap between chunks ensures no information loss at boundaries\n8. Maximum 200 pages per PDF to avoid timeout\n9. Automatically skip re-indexing if the file has already been indexed with the same content\n10. IMPORTANT: Indexing does NOT perform redaction. Sensitive information is preserved to maintain search accuracy.",
+  "example": {
+    "filename": "annual_report_2025.pdf"
+  },
+  "tags": [
+    "document",
+    "index",
+    "vector",
+    "pdf",
+    "office",
+    "embedding"
+  ]
+}

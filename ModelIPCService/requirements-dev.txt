@@ -1,0 +1,14 @@
+# ============================================================
+# RClaw 模型服务 - 【开发/测试】依赖（生产 requirements.txt 里不要放这些）
+# ============================================================
+#
+# 安装（venv 里）：
+#     ModelIPCService/.venv/bin/python -m pip install -r ModelIPCService/requirements-dev.txt
+# 跑测试（仓库根）：
+#     ModelIPCService/.venv/bin/python -m pytest ModelIPCService -q
+#     真跑（会真的调云端 / 加载本地模型）：
+#     RCLAW_TEST_LIVE=1 ModelIPCService/.venv/bin/python -m pytest ModelIPCService -q
+#
+# ============================================================
+
+pytest            # 测试框架（tests/ 下的用例全靠它）

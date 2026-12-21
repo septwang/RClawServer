@@ -1,0 +1,15 @@
+{
+  "name": "update_task",
+  "description": "Update an existing scheduled task, only update the provided fields, other fields remain unchanged.",
+  "usage": "When you need to modify task configuration, use this tool, only update the provided fields.",
+  "parameters": [
+    { "name": "task_id", "type": "string", "required": true, "description": "The ID of the task to update" },
+    { "name": "prompt", "type": "string", "required": false, "description": "New prompt" },
+    { "name": "schedule_type", "type": "string", "required": false, "description": "New schedule type: cron / interval / once" },
+    { "name": "schedule_value", "type": "string", "required": false, "description": "New schedule value. once: local time without Z suffix" }
+  ],
+  "scenarios": "Adjust task time, modify task content, optimize task configuration",
+  "notes": "1. Only update the provided fields, other fields remain unchanged\n2. When the schedule type changes, schedule_value must be provided\n3. once uses local time, do not include Z suffix or time zone offset\n4. If UTC time with Z is passed in, it will be rejected",
+  "example": { "task_id": "task_12345", "schedule_type": "once", "schedule_value": "2026-02-01T15:30:00" },
+  "tags": ["task", "update", "management"]
+}

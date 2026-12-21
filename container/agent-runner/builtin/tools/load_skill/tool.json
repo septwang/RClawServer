@@ -1,0 +1,12 @@
+{
+  "name": "load_skill",
+  "description": "Load the complete content of the skill, including execution steps and available scripts, according to the skill name.",
+  "usage": "When the Agent knows the skill name, call this tool to load the complete content of the skill.",
+  "parameters": [
+    { "name": "name", "type": "string", "required": true, "description": "Skill name (directory name)" }
+  ],
+  "scenarios": "Agent sees a skill from the system prompt and wants to know the detailed execution steps; finds a suitable skill through search_skills and loads the complete content; views the script files attached to the skill",
+  "notes": "1. name must be an exact skill name (e.g. RW_deep_research)\n2. The returned content is the complete content of SKILL.md, including frontmatter and execution steps\n3. The scripts array lists all script files in the scripts/ directory\n4. If you need to read the script content, you can use the read_file tool to read it",
+  "example": { "name": "RW_deep_research" },
+  "tags": ["skill", "load", "execution"]
+}

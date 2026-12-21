@@ -1,0 +1,41 @@
+{
+  "name": "send_to_agent",
+  "description": "Send a message, file, or image to another Agent. Use this for Agent-to-Agent communication and collaboration. The structure is the same as send_message, except targetJid must be explicitly specified. Use list_available_agents to get available agents.",
+  "parameters": [
+    {
+      "name": "targetJid",
+      "type": "string",
+      "required": true,
+      "description": "Target Agent JID. Use list_available_agents to get available agents."
+    },
+    {
+      "name": "msgType",
+      "type": "string",
+      "required": true,
+      "description": "Message type: 'message' (text), 'file' (document), 'image' (picture)"
+    },
+    {
+      "name": "items",
+      "type": "array",
+      "required": true,
+      "description": "Array of message items. For message: [{ content: \"your reply\" }]. For image/file: [{ content: \"filename\", caption: \"description\", text: \"accompanying text\" }]."
+    },
+    {
+      "name": "project_id",
+      "type": "string",
+      "required": false,
+      "description": "Optional Project id. When provided, paths/filenames are resolved in the shared /workspace/project/<project_id>/ directory instead of the private media directory. Requires Project membership (viewer is read-only)."
+    }
+  ],
+  "returns": {
+    "success": "boolean - Whether the message was sent successfully",
+    "message": "string - Result description",
+    "messageid": "string - Unique message ID"
+  },
+  "tags": [
+    "agent",
+    "communication",
+    "multi-agent",
+    "internal"
+  ]
+}

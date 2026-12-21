@@ -1,0 +1,13 @@
+{
+  "name": "recall",
+  "description": "Retrieve relevant memories from the long-term memory library, return results sorted by similarity, and obtain the unique identifier of the memory for the forget tool to delete the memory.",
+  "usage": "When you need to recall previous information, find user preferences, and retrieve saved knowledge.",
+  "parameters": [
+    { "name": "query", "type": "string", "required": true, "description": "Query content, a semantic complete sentence is best" },
+    { "name": "limit", "type": "number", "required": false, "description": "Return number, default 5, maximum 20" }
+  ],
+  "scenarios": "Recall user preferences and habits, find previously saved important information, retrieve related knowledge items, and answer questions that require historical memory.",
+  "notes": "1. This tool only retrieves long-term memory (memories table)\n2. If you need to retrieve conversation history, please use the get_conversation_context tool\n3. The returned results are sorted by similarity from high to low\n4. When querying, the embed interface will be automatically called to vectorize the query text\n5. The returned result contains the memory ID, which can be used by the forget tool to delete the memory",
+  "example": { "query": "What kind of answer style does the user like?", "limit": 3 },
+  "tags": ["memory", "search", "retrieval", "vector", "semantic"]
+}

@@ -1,0 +1,44 @@
+{
+  "name": "search_documents",
+  "description": "Semantic search for related content in the indexed document library.",
+  "usage": "When you need to search for information in the indexed documents, use this tool.",
+  "parameters": [
+    {
+      "name": "query",
+      "type": "string",
+      "required": true,
+      "description": "The query content, a sentence with complete semantics is best"
+    },
+    {
+      "name": "limit",
+      "type": "number",
+      "required": false,
+      "description": "The number of results to return, default 5, maximum 20"
+    },
+    {
+      "name": "filename",
+      "type": "string",
+      "required": false,
+      "description": "The name of the document to search, only search the document with the specified name"
+    },
+    {
+      "name": "project_id",
+      "type": "string",
+      "required": false,
+      "description": "Optional Project id. When provided, paths/filenames are resolved in the shared /workspace/project/<project_id>/ directory instead of the private media directory. Requires Project membership (viewer is read-only)."
+    }
+  ],
+  "scenarios": "Search for document content, knowledge retrieval, and material query",
+  "notes": "1. Only search indexed documents\n2. Return related paragraphs and the corresponding file\n3. Can specify the file name to narrow down the scope",
+  "example": {
+    "query": "The vector database usage method",
+    "limit": 3
+  },
+  "tags": [
+    "document",
+    "search",
+    "semantic",
+    "vector",
+    "retrieval"
+  ]
+}

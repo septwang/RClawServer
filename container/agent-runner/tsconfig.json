@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "outDir": "./dist",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "allowSyntheticDefaultImports": true,
+    "resolveJsonModule": true,
+    "declaration": false,
+    "declarationMap": false,
+    "sourceMap": false,
+    "removeComments": true,
+    "paths": {
+      "@opendataloader/pdf": ["./node_modules/@opendataloader/pdf/dist/index.d.ts"]
+    }
+  },
+  "include": ["src/**/*", "builtin/**/*"],
+  "exclude": ["node_modules", "dist", "models"]
+}

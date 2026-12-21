@@ -1,0 +1,12 @@
+{
+  "name": "project_search",
+  "description": "Fuzzy search Projects by name/description. Returns at most the 5 most similar results with basic info only (id, name, description, status). Use the id with project_get_detail to read full state.",
+  "usage": "Search for a Project. Take an id from the results and call project_get_detail.",
+  "parameters": [
+    { "name": "query", "type": "string", "required": true, "description": "Fuzzy search query for Project name / description" }
+  ],
+  "scenarios": "Find an existing Project by name or description",
+  "notes": "Returns only the top 5 most similar basic results. No pagination, no limit/offset/total parameters.",
+  "example": { "query": "Apollo dashboard" },
+  "tags": ["project", "search", "find", "management"]
+}

@@ -1,0 +1,30 @@
+{
+  "name": "get_summary",
+  "description": "Query the summary of the specified document from the summaries table.",
+  "usage": "Use when quickly understanding document content, displaying summary in search results, or avoiding repeated reading of large documents.",
+  "parameters": [
+    {
+      "name": "filename",
+      "type": "string",
+      "required": true,
+      "description": "Document file name"
+    },
+    {
+      "name": "project_id",
+      "type": "string",
+      "required": false,
+      "description": "Optional Project id. When provided, paths/filenames are resolved in the shared /workspace/project/<project_id>/ directory instead of the private media directory. Requires Project membership (viewer is read-only)."
+    }
+  ],
+  "scenarios": "Quickly understand document content, display summary in search results, avoid repeated reading of large documents",
+  "notes": "1. Summary needs to be generated and stored in the summaries table before using the summarize_document tool\n2. Exact match by file name, not fuzzy search\n3. If the document has no summary, it will return a prompt message",
+  "example": {
+    "filename": "annual_report_2025.pdf"
+  },
+  "tags": [
+    "document",
+    "summary",
+    "query",
+    "cache"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "name": "resume_task",
+  "description": "Restore previously paused scheduled tasks, which will be executed according to plan again.",
+  "usage": "When you need to re-enable previously paused scheduled tasks, use this tool.",
+  "parameters": [
+    { "name": "task_id", "type": "string", "required": true, "description": "The ID of the task to restore" }
+  ],
+  "scenarios": "Restore scheduled tasks, re-enable paused tasks",
+  "notes": "1. Only tasks created by yourself can be restored (the main Agent can restore any task)\n2. Only tasks in the paused state can be restored\n3. If you need to pause a task, use the pause_task tool\n4. If you need to cancel a task, use the cancel_task tool",
+  "example": { "task_id": "task-1734567890123-abc123" },
+  "tags": ["task", "schedule", "resume"]
+}

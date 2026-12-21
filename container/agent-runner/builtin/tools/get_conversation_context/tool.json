@@ -1,0 +1,14 @@
+{
+  "name": "get_conversation_context",
+  "description": "Semantic retrieval of related conversation fragments from conversation history, help understand the context.",
+  "usage": "Use when recalling previous conversation content, understanding the current discussion context, finding information previously mentioned by the user, or answering questions that require reference to historical conversation.",
+  "parameters": [
+    { "name": "query", "type": "string", "required": true, "description": "Query content, describe the conversation content you want to find" },
+    { "name": "session_id", "type": "string", "required": false, "description": "Session ID, if not passed, search all sessions" },
+    { "name": "limit", "type": "number", "required": false, "description": "Return number, default 5, maximum 20" }
+  ],
+  "scenarios": "Recall historical conversation, understand the current discussion context, find information previously mentioned by the user, answer questions that require reference to historical conversation",
+  "notes": "1. This tool only retrieves conversation history (conversations table)\n2. If you need to retrieve long-term memory, please use the recall tool\n3. If session_id is specified, only search within that session\n4. The returned results are sorted by similarity from high to low",
+  "example": { "query": "What question did the user ask about the vector database before?", "limit": 3 },
+  "tags": ["conversation", "context", "search", "history", "semantic"]
+}

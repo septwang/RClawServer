@@ -1,0 +1,31 @@
+{
+  "name": "scan_files",
+  "description": "Scan the file changes in the Agent workspace, return the list of new/modified/deleted images or files.",
+  "usage": "When you need to detect document changes, incrementally index new documents, and clean up the vector records of deleted documents, use this tool.",
+  "parameters": [
+    {
+      "name": "",
+      "type": "",
+      "required": false,
+      "description": "This tool does not require parameters"
+    },
+    {
+      "name": "project_id",
+      "type": "string",
+      "required": false,
+      "description": "Optional Project id. When provided, paths/filenames are resolved in the shared /workspace/project/<project_id>/ directory instead of the private media directory. Requires Project membership (viewer is read-only)."
+    }
+  ],
+  "scenarios": "Automatically detect document changes, incrementally index, and clean up expired vectors",
+  "notes": "1. The snapshot is stored in /workspace/group/.files_snapshot.json\n2. All files are considered new when running for the first time\n3. Exclude logs、audit、sessions、plugins等 directories\n4. No vectorization involved, pure file scanning",
+  "example": {
+    "description": "no parameters"
+  },
+  "tags": [
+    "file",
+    "scan",
+    "sync",
+    "document",
+    "maintenance"
+  ]
+}

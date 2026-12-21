@@ -1,0 +1,14 @@
+{
+  "name": "search_by_tag",
+  "description": "Precisely match memories in the long-term memory database by tags.",
+  "usage": "When you need to search for memories by classification, use this tool.",
+  "parameters": [
+    { "name": "tags", "type": "array", "required": true, "description": "The list of tags to search" },
+    { "name": "limit", "type": "number", "required": false, "description": "The number of results to return, default 10, maximum 100" },
+    { "name": "match_type", "type": "string", "required": false, "description": "Matching mode: any (contains any) or all (contains all), default any" }
+  ],
+  "scenarios": "Classification search, topic search, filter by category",
+  "notes": "1. any: contains any tag\n2. all: must contain all tags\n3. return in descending order by time",
+  "example": { "tags": ["important", "user preference"], "match_type": "all" },
+  "tags": ["memory", "search", "tag", "filter"]
+}

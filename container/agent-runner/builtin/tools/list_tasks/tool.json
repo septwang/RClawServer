@@ -1,0 +1,10 @@
+{
+  "name": "list_tasks",
+  "description": "List the currently visible scheduled tasks, including task status and next run time. The main Agent can view all tasks, and the ordinary Agent can only view the tasks they created.",
+  "usage": "Use when the user wants to know which scheduled tasks are available, check task status, or get the next run time.",
+  "parameters": [{ "name": "", "type": "", "required": false, "description": "This tool has no parameters" }],
+  "scenarios": "View all scheduled tasks, check task status, confirm whether the task is running normally",
+  "notes": "1. The main Agent can view all tasks, and the ordinary Agent can only view the tasks they created\n2. The data is maintained by the main program, this tool is read-only\n3. If you need to cancel a task, please use cancel_task\n4. If you need to pause/resume a task, please use pause_task / resume_task",
+  "example": { "description": "No parameters" },
+  "tags": ["task", "schedule", "list", "query"]
+}

@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>我的账号 · RClaw 数据中台</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">RClaw 数据中台 <span id="companyTag">—</span></div>
+  <div class="who">
+    <span id="whoami">—</span>
+    <button class="ghost sm" onclick="changeOwnName()">修改姓名</button>
+    <button class="ghost sm" onclick="openChangePassword(false)">修改密码</button>
+    <button class="ghost sm" onclick="logout()">退出</button>
+  </div>
+</div>
+
+<div class="wrap narrow" style="max-width:640px">
+  <div id="msg" class="msg"></div>
+
+  <div class="card">
+    <h2>我的账号</h2>
+    <p class="hint">员工账号只能查看自己的信息。</p>
+    <dl class="kv">
+      <dt>姓名</dt>
+      <dd id="kvName">—</dd>
+      <dt>邮箱</dt>
+      <dd id="kvEmail">—</dd>
+      <dt>所属公司</dt>
+      <dd id="kvCompany">—</dd>
+      <dt>角色</dt>
+      <dd>员工</dd>
+      <dt>账号状态</dt>
+      <dd id="kvStatus">—</dd>
+      <dt>创建时间</dt>
+      <dd id="kvCreated">—</dd>
+      <dt>最近登录</dt>
+      <dd id="kvLastLogin">—</dd>
+    </dl>
+  </div>
+
+  <div class="card">
+    <h2>我能做什么</h2>
+    <p class="hint">这是管理员给你开的权限。要改，找管理员。</p>
+    <div id="permBox" style="font-size:13px;color:var(--text-dim)">加载中…</div>
+  </div>
+
+  <div class="card">
+    <h2>需要其他操作？</h2>
+    <p class="hint" style="margin-bottom:0">
+      更换 API Key、查看阿里云账户余额或充值、新增员工，都需要联系你所在公司的<strong>管理员</strong>。
+      员工账号没有这些权限。
+    </p>
+  </div>
+</div>
+
+<script src="/common.js"></script>
+<script>
+(async function () {
+  const user = await requireSession('employee');
+  if (!user) return;
+
+  document.getElementById('whoami').textContent = user.name || user.email;
+
+  try {
+    const { me, permissions } = await api('/api/employee/me');
+    renderPermissions(permissions);
+    document.getElementById('companyTag').textContent = me.companyName || '—';
+    document.getElementById('kvName').textContent = me.name || '（未设置）';
+    document.getElementById('kvEmail').textContent = me.email;
+    document.getElementById('kvCompany').textContent = me.companyName || '—';
+    document.getElementById('kvStatus').textContent = me.status === 'active' ? '正常' : '已停用';
+    document.getElementById('kvCreated').textContent = fmtTime(me.createdAt);
+    document.getElementById('kvLastLogin').textContent =
+      me.lastLoginAt ? fmtTime(me.lastLoginAt) : '这是你第一次登录';
+  } catch (err) {
+    showMsg(err.message, 'err');
+  }
+})();
+
+function renderPermissions(p) {
+  const box = document.getElementById('permBox');
+  if (!p || !p.total) {
+    box.innerHTML = '<span class="tag" style="color:#d29b00;border-color:#d29b00">还没有开通权限</span>，请联系管理员。';
+    return;
+  }
+  box.innerHTML = p.groups.map((g) => `
+    <div style="margin-bottom:10px">
+      <div style="color:var(--text);font-weight:500;margin-bottom:4px">${escapeHtml(g.group)}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px">
+        ${g.items.map((i) => `<span class="tag" title="${escapeHtml(i.desc)}">${escapeHtml(i.name)}</span>`).join('')}
+      </div>
+    </div>`).join('');
+}
+
+</script>
+</body>
+</html>

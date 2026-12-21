@@ -1,0 +1,50 @@
+{
+  "name": "search_images",
+  "description": "Semantic search for images in the image library, support text search, image search, and multimodal search.",
+  "usage": "When you need to search for images, use this tool. You can only input text description, upload an image to find similar images, or use both text and image for multimodal search.",
+  "parameters": [
+    {
+      "name": "query",
+      "type": "string",
+      "required": false,
+      "description": "Query text (required for text/multimodal mode)"
+    },
+    {
+      "name": "filename",
+      "type": "string",
+      "required": false,
+      "description": "Query image file name (required for image/multimodal mode)"
+    },
+    {
+      "name": "mode",
+      "type": "string",
+      "required": false,
+      "description": "Search mode: text / image / multimodal, if not provided, it will be inferred automatically"
+    },
+    {
+      "name": "limit",
+      "type": "number",
+      "required": false,
+      "description": "The number of results to return, default 5, maximum 20"
+    },
+    {
+      "name": "project_id",
+      "type": "string",
+      "required": false,
+      "description": "Optional Project id. When provided, paths/filenames are resolved in the shared /workspace/project/<project_id>/ directory instead of the private media directory. Requires Project membership (viewer is read-only)."
+    }
+  ],
+  "scenarios": "Search for images, image search, and multimodal search",
+  "notes": "1. query and filename at least provide one\n2. When doing multimodal search, the model can understand compound semantics\n3. Return the image file name, description, tags, and similarity score",
+  "example": {
+    "query": "cat",
+    "limit": 3
+  },
+  "tags": [
+    "image",
+    "search",
+    "semantic",
+    "multimodal",
+    "vector"
+  ]
+}

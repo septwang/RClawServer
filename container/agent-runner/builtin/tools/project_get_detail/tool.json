@@ -1,0 +1,12 @@
+{
+  "name": "project_get_detail",
+  "description": "Get the current state of one Project by id: project fields, members, milestones with assignments, assignment_progress and overall progress. Returns current state only, no event history.",
+  "usage": "Call after finding a project id with project_search. Returns the current state needed to continue work.",
+  "parameters": [
+    { "name": "project_id", "type": "string", "required": true, "description": "Project id from project_search" }
+  ],
+  "scenarios": "Read a Project's current goal, members, milestone/assignment state before working on it",
+  "notes": "Returns current state only. No event history and no event_limit.",
+  "example": { "project_id": "uuid" },
+  "tags": ["project", "detail", "read", "management"]
+}

@@ -1,0 +1,9 @@
+{
+  "name": "Gemini",
+  "defaultModel": "gemini-4-argon",
+  "defaultBaseUrl": "https://generativelanguage.googleapis.com/v1beta",
+  "temperature": 0.7,
+  "maxTokens": 65536,
+  "requiresApiKey": true,
+  "description": "谷歌最强思考模型，百万Token，未测试过其推理和工具调用能力"
+}

@@ -1,0 +1,13 @@
+{
+  "name": "search_skills",
+  "description": "Semantic search for related skills in the skill library, return the complete content of the skill. Agent needs to write the query text according to the user's needs.",
+  "usage": "When you need to find suitable skills to complete complex tasks, use this tool.",
+  "parameters": [
+    { "name": "query", "type": "string", "required": true, "description": "Query content, describe what kind of skill is needed" },
+    { "name": "limit", "type": "number", "required": false, "description": "The number of results to return, default 5, maximum 10" }
+  ],
+  "scenarios": "Find suitable skills to complete complex tasks",
+  "notes": "1. Skills need to be created through create_skill\n2. The returned skill content can be used to load and execute through load_skill\n3. Sort by semantic similarity",
+  "example": { "query": "Deep research, network search, information collection", "limit": 3 },
+  "tags": ["skill", "search", "semantic", "vector"]
+}

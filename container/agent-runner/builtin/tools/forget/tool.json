@@ -1,0 +1,13 @@
+{
+  "name": "forget",
+  "description": "Delete specified memory from long-term memory database. Please first call the recall tool to find the memory ID to be deleted, then call this tool to delete it.",
+  "usage": "Use when user requests to forget some information, clean error memory, or delete memory for privacy protection.",
+  "parameters": [
+    { "name": "memory_id", "type": "string", "required": true, "description": "The ID of the memory to be deleted" },
+    { "name": "confirm", "type": "boolean", "required": true, "description": "Confirm deletion, must be true to execute" }
+  ],
+  "scenarios": "Delete user specified memory, clean outdated information, privacy protection, revoke previous memory",
+  "notes": "1. Delete operation is irreversible, cannot be recovered\n2. Must set confirm=true to execute, to prevent accidental operation\n3. Before deletion, check if the memory exists\n4. Return the deleted memory content for confirmation",
+  "example": { "memory_id": "mem_1734567890123_abc123", "confirm": true },
+  "tags": ["memory", "delete", "forget", "privacy"]
+}

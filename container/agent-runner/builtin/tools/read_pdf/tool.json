@@ -1,0 +1,44 @@
+{
+  "name": "read_pdf",
+  "description": "Extract and redact text from a PDF file in the workspace. Uses a high-accuracy rule engine (not OCR) to extract structured text, preserving headings, tables, and lists. Sensitive information like names, phones, and IDs are automatically replaced with placeholders. The original PDF never leaves the container.",
+  "usage": "Use when you need to understand the content of a PDF document. The rule engine extracts structured text with millisecond speed, and the local model automatically redacts sensitive information like names, phones, and IDs.",
+  "parameters": [
+    {
+      "name": "filename",
+      "type": "string",
+      "required": true,
+      "description": "PDF file name (relative to /workspace/group/media directory). Only PDF file name will be fine"
+    },
+    {
+      "name": "semantic_deep",
+      "type": "boolean",
+      "required": false,
+      "description": "Whether to perform deep semantic redaction (only effective when mask=true)"
+    },
+    {
+      "name": "mask",
+      "type": "boolean",
+      "required": false,
+      "description": "Whether to redact (two-level: regex + semantic). Default false = do NOT redact, return original text to Agent (otherwise order numbers etc. get masked and unreadable)"
+    },
+    {
+      "name": "project_id",
+      "type": "string",
+      "required": false,
+      "description": "Optional Project id. When provided, paths/filenames are resolved in the shared /workspace/project/<project_id>/ directory instead of the private media directory. Requires Project membership (viewer is read-only)."
+    }
+  ],
+  "scenarios": "Analyze contracts, reports, papers, or any PDF document. Extract structured content for summarization, question answering, or data extraction.",
+  "notes": "1. Only PDF files in the /workspace/group/media directory can be read\n2. Path traversal attacks will be automatically intercepted\n3. Uses OpenDataLoader rule engine for fast, accurate text extraction (not OCR)\n4. mask 默认 false：返回未脱敏原文（订单号等可读）。mask=true 才脱敏（names/phones/IDs/emails/addresses/company/bank cards）\n5. The original PDF never leaves the container\n6. Table structures, headings, and lists are preserved in the output",
+  "example": {
+    "filename": "contract.pdf"
+  },
+  "tags": [
+    "pdf",
+    "parse",
+    "redact",
+    "document",
+    "privacy",
+    "read"
+  ]
+}

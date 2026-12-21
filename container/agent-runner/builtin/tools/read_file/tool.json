@@ -1,0 +1,43 @@
+{
+  "name": "read_file",
+  "description": "Safely read the file content in the Agent workspace, supports pagination reading.",
+  "usage": "Use when you need to read configuration files, previously written data, skill files, logs, etc.",
+  "parameters": [
+    {
+      "name": "filename",
+      "type": "string",
+      "required": true,
+      "description": "File name (relative to /workspace/group)"
+    },
+    {
+      "name": "offset",
+      "type": "number",
+      "required": false,
+      "description": "Start reading from the nth character, default 0"
+    },
+    {
+      "name": "limit",
+      "type": "number",
+      "required": false,
+      "description": "Maximum number of characters to read, default 10000"
+    },
+    {
+      "name": "project_id",
+      "type": "string",
+      "required": false,
+      "description": "Optional Project id. When provided, paths/filenames are resolved in the shared /workspace/project/<project_id>/ directory instead of the private media directory. Requires Project membership (viewer is read-only)."
+    }
+  ],
+  "scenarios": "Read configuration files, view data files, read skill content, view logs",
+  "notes": "1. Only files in the workspace can be read, cannot access system files\n2. Large files will be automatically truncated, and can be read in pages by offset/limit\n3. Path traversal attacks will be intercepted",
+  "example": {
+    "filename": "data.json",
+    "offset": 0,
+    "limit": 5000
+  },
+  "tags": [
+    "file",
+    "read",
+    "io"
+  ]
+}
