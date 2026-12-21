@@ -21,6 +21,8 @@
   <img src="docs/assets/screenshot-new-agent.png" alt="RClaw Connector — 新建 Agent" width="820">
 </p>
 
+<p align="center"><sub>RClaw Connector · 新建 Agent</sub></p>
+
 **RClaw Server** 是 RClaw 的自托管 AI Agent 后端。每个 Agent 都有独立的记忆、工作区、文件和任务；可以调用工具、操作浏览器、与其他 Agent 协作，也能把上下文一直记下去。项目包含主服务、数据中台、Agent 容器运行时、模型服务与浏览器 MCP 服务，并附带完整编译和 Linux 部署脚本。
 
 > Self-hosted backend for persistent AI agents. Every Agent gets its own memory, workspace, tasks and isolated runtime.
@@ -38,6 +40,15 @@
 - **数据中台** — 内置超管 / 公司管理员 / 员工角色，Web 管理 API Key、员工、实例状态和重启。
 - **自托管、可运维** — 提供 systemd 开机自启脚本与 Nginx + Let's Encrypt HTTPS 脚本。
 - **无需 GPU** — SaaS 版通过阿里云百炼处理 embedding / vision，只需要一个 `DASHSCOPE_API_KEY`。
+
+## 📸 更多界面
+
+<p align="center">
+  <img src="docs/assets/screenshot-workspace.png" width="430" alt="RClaw 工作区 — 项目进度、里程碑与成员">
+  <img src="docs/assets/screenshot-workspace-files.png" width="430" alt="RClaw 工作区 — 文件列表">
+</p>
+
+<p align="center"><sub>Agent 工作区：项目进度、里程碑与文件管理（截图中的成员姓名已做模糊处理）</sub></p>
 
 ## 🚀 快速开始
 
