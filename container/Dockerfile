@@ -12,9 +12,7 @@ RUN sed -i 's/deb.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list.d/debia
     sed -i 's/security.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list.d/debian.sources
 
 # ----------------------------------------------------------
-# 安装编译工具 
-# ----------------------------------------------------------
-# python3 + make + g++ + cmake：编译 C++ 原生模块
+# 安装编译工具
 # ----------------------------------------------------------
 RUN apt-get update && apt-get install -y \
     python3 \
@@ -25,8 +23,6 @@ RUN apt-get update && apt-get install -y \
 
 # ----------------------------------------------------------
 # 复制 package.json 和 package-lock.json
-# 先复制这两个文件是为了利用 Docker 的层缓存：
-# 如果依赖没变，下次构建可以跳过 npm install
 # ----------------------------------------------------------
 #COPY agent-runner/package*.json ./
 
@@ -46,7 +42,7 @@ COPY agent-runner/ ./
 RUN npm run build
 
 # ----------------------------------------------------------
-# 删除 devDependencies，减小最终镜像体积
+# 删除 devDependencies
 # ----------------------------------------------------------
 RUN npm prune --production
 
@@ -60,7 +56,6 @@ WORKDIR /app
 # 换国内源（和构建阶段一样）
 RUN sed -i 's/deb.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list.d/debian.sources && \
     sed -i 's/security.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list.d/debian.sources
-
 # ----------------------------------------------------------
 # 安装 OpenDataLoader PDF 所需的 Java 运行时 + 中文 locale
 # ----------------------------------------------------------
@@ -73,32 +68,67 @@ RUN apt-get update && \
 
 ENV LANG=zh_CN.UTF-8
 ENV LC_ALL=zh_CN.UTF-8
-
 # ----------------------------------------------------------
-# 从构建阶段复制运行时需要的文件
-# node_modules：包含已编译的原生模块
-# dist：TypeScript 编译后的 JavaScript 文件
+# 从构建阶段复制运行时文件
 # ----------------------------------------------------------
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/dist ./dist
 
 # ----------------------------------------------------------
-# 设置 Node.js 生产模式
+# 创建工作目录
+# ----------------------------------------------------------
+RUN mkdir -p /workspace/group /workspace/global /workspace/extra \
+    /workspace/ipc/messages /workspace/ipc/tasks /workspace/ipc/input \
+    /workspace/ipc/embedding/requests /workspace/ipc/embedding/responses \
+    /workspace/ipc/vision/requests /workspace/ipc/vision/responses \
+    /workspace/ipc/browser/requests /workspace/ipc/browser/responses
+
+# ----------------------------------------------------------
+# 入口脚本
+# Apple Container 只支持目录挂载，不支持文件挂载（如 /dev/null）
+# 因此 .env 隐藏通过 mount --bind 在容器内完成，需要 root 权限
+# 然后通过 setpriv 降权到主机用户
+# ----------------------------------------------------------
+    RUN <<'EOF'
+cat > /app/entrypoint.sh <<'SCRIPT'
+#!/bin/bash
+set -e
+
+# Shadow .env so the agent cannot read host secrets (requires root)
+if [ "$(id -u)" = "0" ] && [ -f /workspace/project/.env ]; then
+  mount --bind /dev/null /workspace/project/.env
+fi
+
+# Capture stdin (secrets JSON) to temp file
+cat > /tmp/input.json
+
+# Drop privileges if running as root (main-group containers)
+if [ "$(id -u)" = "0" ] && [ -n "$RUN_UID" ]; then
+  chown "$RUN_UID:$RUN_GID" /tmp/input.json /app/dist
+  exec setpriv --reuid="$RUN_UID" --regid="$RUN_GID" --clear-groups -- node /app/dist/src/index.js < /tmp/input.json
+fi
+
+exec node /app/dist/src/index.js < /tmp/input.json
+SCRIPT
+chmod +x /app/entrypoint.sh
+EOF
+
+# ----------------------------------------------------------
+# 设置目录权限
+# ----------------------------------------------------------
+RUN chown -R node:node /workspace && chmod 777 /home/node
+
+# ----------------------------------------------------------
+# Node.js 生产模式
 # ----------------------------------------------------------
 ENV NODE_ENV=production
 
 # ----------------------------------------------------------
-# ★以非 root 运行（别删）★
-#   基础镜像自带 node(1000)，但没设 USER → 默认 root；root 往 bind mount
-#   （= 宿主机 groups/{jid}）里写的文件，后端（uid 1000）读不了也删不掉。
-#   容器内没有需要 root 的操作（可写路径都是 bind mount）。
-#   /home/node 放开权限：宿主机 uid 不是 1000 时（如 macOS 501）HOME 也要能写。
+# 工作目录
 # ----------------------------------------------------------
-RUN chmod 777 /home/node
-
-USER node
+WORKDIR /app
 
 # ----------------------------------------------------------
-# 启动 Agent
+# 入口脚本读取 stdin JSON，输出 JSON 到 stdout
 # ----------------------------------------------------------
-CMD ["node", "dist/src/index.js"]
+ENTRYPOINT ["/app/entrypoint.sh"]

@@ -23,7 +23,7 @@
  * 
  * generate() 接受可选的 tools 参数（OpenAI 格式的工具定义数组），
  * 透传给底层 adapter。adapter 负责：
- *   - OpenAI 兼容协议（DeepSeek/OpenAI/智谱/豆包）：直接传入请求体
+ *   - OpenAI 兼容协议（DeepSeek/OpenAI/智谱/千问）：直接传入请求体
  *   - Claude/Gemini：转换为各自的原生格式
  * 
  * 所有 adapter 返回的 tool_calls 统一为：

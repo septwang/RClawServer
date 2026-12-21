@@ -13,7 +13,7 @@
  * - Channel 层：与不同聊天平台交互的适配器
  * - Router 层：消息路由和格式化
  * - Database 层：消息存储和状态持久化
- * - Container 层：在 Docker 容器中运行 AI 代理
+ * - Container 层：在容器中运行 AI 代理
  * - Scheduler 层：定时任务管理
  * - Queue 层：并发控制和消息队列
  * ============================================================
@@ -123,15 +123,19 @@ let registeredGroups: Record<string, RegisteredGroup> = {};
  * 修的现象：删掉某个 Agent 后，别的 Agent 调 list_available_agents 仍能看到它 ——
  *          表现为 name 为空、isRegistered=true 的幽灵条目 ✗
  *
- * 根因：registeredGroups 只在【进程启动】时载入一次；
+ * 根因：registeredGroups 只在【进程启动】时载入一次（下面的 init）；
  *       IP 的 refresh_groups 里调的是 syncGroups()，那是【各渠道(WhatsApp 等)同步】，
- *       并不会从数据库重载它 ✗ ⇒ 删掉的 Agent 会一直留在内存注册表里，直到后端重启。
+ *       并不会从数据库重载它 ✗ ⇒ 删掉的 Agent 会一直留在内存注册表里，
+ *       直到后端重启为止。
  *
  * 为什么必须【原地】清空再拷贝：
- *       这个对象的引用被多处持有（ipc.ts 抓的引用、快照写入的 Object.keys(...)、
- *       getAvailableGroups() 内部读的模块变量）——
- *       直接 `registeredGroups = getAllRegisteredGroups()` 只换掉模块变量，
- *       别人手里的旧引用仍是旧数据 ✗
+ *       registeredGroups 的引用被多处持有 ——
+ *         · ipc.ts 里 const registeredGroups = deps.registeredGroups()（抓的是引用）
+ *         · 快照写入处的 Object.keys(registeredGroups)
+ *         · getAvailableGroups() 内部读的也是这个模块变量
+ *       直接 `registeredGroups = getAllRegisteredGroups()` 只是换掉模块变量，
+ *       别人手里的旧引用仍然是旧数据 ✗
+ *       原地清 + 原地补 ⇒ 所有持有者立刻看到最新 ✓
  */
 export function reloadRegisteredGroups(): void {
   const fresh = getAllRegisteredGroups();
@@ -1403,7 +1407,7 @@ function recoverPendingMessages(): void {
  * 确保容器系统正在运行
  *
  * 执行操作：
- * 1. 检查 Docker 是否可用
+ * 1. 检查容器运行时是否可用
  * 2. 清理上次运行遗留的孤立容器
  */
 function ensureContainerSystemRunning(): void {

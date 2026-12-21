@@ -43,7 +43,7 @@ const execAsync = promisify(exec);
  *     "edition": "community",
  *     "buildDate": "2024-01-15T10:30:00.000Z",
  *     "node": "v20.10.0",
- *     "docker": "Docker version 24.0.7, build afdd53b"
+ *     "container": "Container version 1.0.0"
  *   }
  * 
  * 字段说明：
@@ -51,7 +51,7 @@ const execAsync = promisify(exec);
  *   - edition: 版本类型（community / pro）
  *   - buildDate: 构建日期（环境变量 BUILD_DATE，否则为当前时间）
  *   - node: Node.js 运行时版本
- *   - docker: Docker 版本（如果安装了 Docker）
+ *   - container: container 版本（如果安装了 Docker）
  * 
  * 用途：
  *   - 前端显示版本信息
@@ -60,7 +60,7 @@ const execAsync = promisify(exec);
  * 
  * 注意：
  *   - 此接口是公开的，不需要认证
- *   - Docker 版本信息可能为空字符串（未安装 Docker）
+ *   - container 版本信息可能为空字符串（未安装 container）
  */
 router.get('/version', async (req, res) => {
   // ============================================================
@@ -69,7 +69,7 @@ router.get('/version', async (req, res) => {
   const packagePath = path.join(process.cwd(), 'package.json');
   let version = '1.0.0';
   let edition = process.env.EDITION === 'pro' ? 'pro' : 'community';
-  let dockerVersion = 'unknown';
+  let containerVersion = 'unknown';
   
   try {
     const pkg = JSON.parse(fs.readFileSync(packagePath, 'utf8'));
@@ -78,17 +78,16 @@ router.get('/version', async (req, res) => {
     console.error('Failed to read package.json', err);
   }
   
-  // ============================================================
-  // 2. 获取 Docker 版本（可选）
+    // ============================================================
+  // 2. 获取 container 版本
   // ============================================================
   try {
     const dockerResult = await execAsync(versionContainer());
-    dockerVersion = dockerResult.stdout.trim();
+    containerVersion = dockerResult.stdout.trim();
   } catch (err) {
-    // Docker 未安装，保持默认值
-    dockerVersion = 'not installed';
+    // container 未安装，保持默认值
+    containerVersion = 'not installed';
   }
-  
   // ============================================================
   // 3. 返回版本信息
   // ============================================================
@@ -97,7 +96,8 @@ router.get('/version', async (req, res) => {
     edition,
     buildDate: process.env.BUILD_DATE || new Date().toISOString(),
     node: process.version,
-    docker: dockerVersion
+    container: containerVersion
+
   });
 });
 

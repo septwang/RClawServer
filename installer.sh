@@ -11,7 +11,7 @@
 #   ./installer.sh --lang cn           # 中文提示
 #   ./installer.sh --help              # 显示帮助
 # ============================================================
-
+export PATH="/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin"
 set -euo pipefail
 
 # ============================================================
@@ -43,7 +43,7 @@ readonly CONTAINER_DIR="container"
 # ============================================================
 
 # Apple Container 的 PKG 安装包名称（位于 agentcontainerInstaller/ 目录下）
-readonly MACOS_PKG_NAME="container-1.0.0-installer-signed.pkg"
+readonly MACOS_PKG_NAME="container-installer-signed.pkg"
 
 # Apple Container 的用户数据目录路径（存放内核、镜像等）
 # 这是 container 系统运行时读取数据的默认位置

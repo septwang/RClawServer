@@ -2,7 +2,7 @@
  * ============================================================
  * 容器运行器模块
  *
- * 本模块负责在 Docker 容器中启动和运行 AI 代理。
+ * 本模块负责在容器中启动和运行 AI 代理。
  *
  * 核心功能：
  * 1. 构建容器挂载配置（卷、权限）
@@ -37,6 +37,7 @@ import { logger } from './logger.js';
 import {
   CONTAINER_RUNTIME_BIN,
   readonlyMountArgs,
+  readWriteMountArgs,
   stopContainer,
 } from './container-runtime.js';
 import { validateAdditionalMounts } from './mount-security.js';
@@ -289,11 +290,11 @@ function buildVolumeMounts(
 // ============================================================
 
 /**
- * 构建 Docker 容器启动参数
+ * 构建容器启动参数
  *
  * @param mounts - 卷挂载配置
  * @param containerName - 容器名称
- * @returns Docker 命令参数数组
+ * @returns 容器命令参数数组
  */
 function buildContainerArgs(
   mounts: VolumeMount[],
@@ -321,7 +322,7 @@ function buildContainerArgs(
     if (mount.readonly) {
       args.push(...readonlyMountArgs(mount.hostPath, mount.containerPath));
     } else {
-      args.push('-v', `${mount.hostPath}:${mount.containerPath}`);
+      args.push(...readWriteMountArgs(mount.hostPath, mount.containerPath));
     }
   }
 
@@ -502,7 +503,7 @@ export async function runContainerAgent(
   fs.mkdirSync(logsDir, { recursive: true });
 
   return new Promise((resolve) => {
-    // 启动 Docker 容器
+    // 启动容器
     const container = spawn(CONTAINER_RUNTIME_BIN, containerArgs, {
       stdio: ['pipe', 'pipe', 'pipe'],
     });

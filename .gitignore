@@ -112,3 +112,6 @@ target/
 # 安装/运行标记（本机状态，不入库）
 .model-downloaded.json
 .rclaw-installed.json
+
+# 向量模板库：构建时生成，不进仓库
+/lancedb_template/memory.lance/
