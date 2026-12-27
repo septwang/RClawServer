@@ -6,7 +6,8 @@ export PATH="/usr/local/bin:/opt/homebrew/bin:$PATH"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
 
-NODE_VERSION="24.16.0"
+NODE_VERSION="$(tr -d '[:space:]' < "$ROOT/.node-version")"
+[[ -n "$NODE_VERSION" ]] || { echo "Missing .node-version"; exit 1; }
 
 LOCALE=cn
 LOCALE_SET=0

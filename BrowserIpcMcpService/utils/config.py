@@ -84,8 +84,8 @@ def get_node_path() -> str:
     根据操作系统返回正确的 Node.js 运行时路径
     
     不同平台的 Node.js 二进制存放位置不同：
-        - Linux: runtime/node-v20.20.2-linux-x64/bin/node
-        - macOS: runtime/node-v20.20.2-darwin-arm64/bin/node
+        - Linux: runtime/node-v<version>-linux-<arch>/bin/node
+        - macOS: runtime/node-v<version>-darwin-<arch>/bin/node
         - Windows: 直接回退到系统安装的 node
     
     Returns:
@@ -93,16 +93,28 @@ def get_node_path() -> str:
         如果内置运行时不存在，回退到系统 PATH 中的 "node"
     """
     system = platform.system()
-    
-    if system == "Linux":
-        node_path = RUNTIME_DIR / "node-linux-x64" / "bin" / "node"
-    elif system == "Darwin":  # macOS
-        node_path = RUNTIME_DIR / "node-darwin-arm64" / "bin" / "node"
-    else:  # Windows 或其他
+    if system not in ("Linux", "Darwin"):
         return "node"
-    
-    # 如果内置运行时存在，返回其路径；否则回退到系统 node
-    return str(node_path) if node_path.exists() else "node"
+    os_name = system.lower()
+    arch = {"x86_64": "x64", "amd64": "x64", "aarch64": "arm64", "arm64": "arm64"}.get(
+        platform.machine().lower()
+    )
+    if not arch:
+        return "node"
+
+    try:
+        version = (ROOT_DIR / ".node-version").read_text().strip()
+    except OSError:
+        version = ""
+    candidates = []
+    if version:
+        candidates.append(RUNTIME_DIR / f"node-v{version}-{os_name}-{arch}" / "bin" / "node")
+    candidates.append(RUNTIME_DIR / f"node-{os_name}-{arch}" / "bin" / "node")
+    candidates.append(RUNTIME_DIR / ("node-linux-x64" if system == "Linux" else "node-darwin-arm64") / "bin" / "node")
+    for candidate in candidates:
+        if candidate.exists():
+            return str(candidate)
+    return "node"
 
 
 def get_mcp_cli_path() -> Path:

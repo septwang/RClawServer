@@ -23,21 +23,33 @@ cd "$SCRIPT_DIR"
 # ================================================================
 echo "[PROGRESS] start|10|检查系统环境..."
 
-# 检测操作系统，选择合适的 Node.js 路径
+# 检测操作系统，找到 .node-version 指定的内置 Node
+NODE_VERSION="$(tr -d '[:space:]' < "$SCRIPT_DIR/.node-version" 2>/dev/null || true)"
+NODE_ARCH="$(uname -m)"
+case "$NODE_ARCH" in
+    x86_64|amd64) NODE_ARCH=x64 ;;
+    aarch64|arm64) NODE_ARCH=arm64 ;;
+esac
 if [[ "$OSTYPE" == "darwin"* ]]; then
-    # macOS ARM64
-    NODE_PATH="$SCRIPT_DIR/runtime/node-darwin-arm64/bin/node"
+    NODE_OS="darwin"
 elif [[ "$OSTYPE" == "linux-gnu"* ]] || [[ "$OSTYPE" == "linux-musl"* ]]; then
-    # Linux
-    if [[ -f "$SCRIPT_DIR/runtime/node-linux-x64/bin/node" ]]; then
-        NODE_PATH="$SCRIPT_DIR/runtime/node-linux-x64/bin/node"
-    else
-        NODE_PATH="node"
-    fi
+    NODE_OS="linux"
 else
     echo "[ERROR] 不支持的操作系统: $OSTYPE"
     echo "[PROGRESS] start|0|不支持的操作系统"
     exit 1
+fi
+NODE_PATH=""
+if [[ -n "$NODE_VERSION" && -x "$SCRIPT_DIR/runtime/node-v${NODE_VERSION}-${NODE_OS}-${NODE_ARCH}/bin/node" ]]; then
+    NODE_PATH="$SCRIPT_DIR/runtime/node-v${NODE_VERSION}-${NODE_OS}-${NODE_ARCH}/bin/node"
+elif [[ -x "$SCRIPT_DIR/runtime/node-${NODE_OS}-${NODE_ARCH}/bin/node" ]]; then
+    NODE_PATH="$SCRIPT_DIR/runtime/node-${NODE_OS}-${NODE_ARCH}/bin/node"
+elif [[ "$NODE_OS" == "linux" && -x "$SCRIPT_DIR/runtime/node-linux-x64/bin/node" ]]; then
+    NODE_PATH="$SCRIPT_DIR/runtime/node-linux-x64/bin/node"
+elif command -v node >/dev/null 2>&1; then
+    NODE_PATH="$(command -v node)"
+else
+    NODE_PATH="node"
 fi
 
 # ================================================================
