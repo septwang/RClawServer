@@ -88,6 +88,8 @@ cd RClawServer
 
 The installer installs missing dependencies, builds the services and the agent image, starts them, then prints the console URL and the first-account invite.
 
+**Supported Linux:** Ubuntu 22.04/24.04, Debian 12/13, Rocky Linux / AlmaLinux / CentOS Stream / RHEL 9/10 (x86_64, systemd). The installer checks `/etc/os-release` first and stops early on other distributions or versions.
+
 **First account:** on the first start of the main service with an empty database, read the bootstrap invite at `store/initial-admin-invite.txt`. It is single-use, valid for 72 hours, and must not be posted publicly. Register with it in the RClaw Connector sign-up page: that account becomes the instance main account.
 
 **More accounts:** sign in to the personal console → Account management → generate an invite code. Invites are single-use, valid for 24 hours, and shown only once.

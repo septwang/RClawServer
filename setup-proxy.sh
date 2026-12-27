@@ -18,7 +18,7 @@
 #   --force-renew          强制重签证书
 #   --nginx-stable         从 nginx.org 装稳定版（1.25+，支持 http2 on;）
 #                          ⚠️ 会替换发行版 nginx，配置改写到 conf.d/
-#   --no-install           不自动 apt install nginx/certbot
+#   --no-install           不自动安装 nginx/certbot
 #   --renew                只续期 + reload（不改配置）
 #   --uninstall            删配置（证书保留）
 #
@@ -90,6 +90,16 @@ done
 
 need_root
 
+# Debian/Ubuntu use apt; Rocky/AlmaLinux/CentOS Stream/RHEL use dnf.
+OS_FAMILY=""
+if command -v apt-get >/dev/null 2>&1; then
+  OS_FAMILY="debian"
+elif command -v dnf >/dev/null 2>&1; then
+  OS_FAMILY="redhat"
+else
+  die "不支持的包管理器：需要 apt-get 或 dnf"
+fi
+
 # ---------- 只续期 ----------
 if [ "$MODE" = "renew" ]; then
   log "续期证书…"
@@ -128,7 +138,7 @@ if ! command -v nginx >/dev/null 2>&1 || ! command -v certbot >/dev/null 2>&1; t
   if [ "$NO_INSTALL" = "1" ]; then
     die "缺 nginx 或 certbot，且指定了 --no-install"
   fi
-  if [ "$NGINX_ORG" = "1" ]; then
+  if [ "$NGINX_ORG" = "1" ] && [ "$OS_FAMILY" = "debian" ]; then
     log "从 nginx.org 安装稳定版（会替换发行版 nginx）…"
     apt-get update -qq
     DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl gnupg2 ca-certificates lsb-release
@@ -140,6 +150,13 @@ if ! command -v nginx >/dev/null 2>&1 || ! command -v certbot >/dev/null 2>&1; t
     apt-get update -qq
     DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nginx
     DEBIAN_FRONTEND=noninteractive apt-get install -y -qq certbot python3-certbot-nginx
+  elif [ "$OS_FAMILY" = "redhat" ]; then
+    if [ "$NGINX_ORG" = "1" ]; then
+      log "nginx.org 稳定版分支仅用于 Debian/Ubuntu，RHEL 系改用发行版 nginx"
+    fi
+    log "安装 nginx + certbot（dnf / EPEL）…"
+    dnf install -y epel-release || log "⚠️ epel-release 安装失败；如 certbot 不可用请手动启用 EPEL"
+    dnf install -y nginx certbot python3-certbot-nginx
   else
     log "安装 nginx + certbot…"
     apt-get update -qq
@@ -148,6 +165,17 @@ if ! command -v nginx >/dev/null 2>&1 || ! command -v certbot >/dev/null 2>&1; t
 fi
 command -v nginx >/dev/null || die "nginx 装不上"
 command -v certbot >/dev/null || die "certbot 装不上"
+
+# RHEL 系：firewalld 默认会挡 80/443；SELinux 默认会挡 nginx 连接本机 upstream。
+if command -v firewall-cmd >/dev/null 2>&1 && systemctl is-active --quiet firewalld; then
+  firewall-cmd --permanent --add-service=http >/dev/null 2>&1 || true
+  firewall-cmd --permanent --add-service=https >/dev/null 2>&1 || true
+  firewall-cmd --reload >/dev/null 2>&1 || true
+  log "firewalld 已放行 http/https"
+fi
+if command -v getenforce >/dev/null 2>&1 && [ "$(getenforce 2>/dev/null || true)" != "Disabled" ] && command -v setsebool >/dev/null 2>&1; then
+  setsebool -P httpd_can_network_connect 1 || log "⚠️ 设置 SELinux httpd_can_network_connect 失败"
+fi
 
 # ---------- nginx 版本：决定 http2 写法 ----------
 #   1.25.1+ ：listen 443 ssl; + http2 on;
@@ -318,13 +346,17 @@ EOF
 chmod +x "$HOOK"
 
 # ---------- 5. 定时续期 ----------
-if systemctl list-unit-files 2>/dev/null | grep -q '^certbot.timer'; then
-  systemctl enable --now certbot.timer >/dev/null 2>&1 || true
-  log "certbot.timer 已启用（自动续期）"
+CERTBOT_TIMER=""
+for t in certbot.timer certbot-renew.timer; do
+  if systemctl list-unit-files --no-legend "$t" 2>/dev/null | grep -q "^$t"; then CERTBOT_TIMER="$t"; break; fi
+done
+if [ -n "$CERTBOT_TIMER" ]; then
+  systemctl enable --now "$CERTBOT_TIMER" >/dev/null 2>&1 || true
+  log "$CERTBOT_TIMER 已启用（自动续期）"
 else
-  log "⚠️  没找到 certbot.timer，用 cron 兜底（每天 03:17 续期）"
-  ( crontab -l 2>/dev/null | grep -v 'certbot renew' ;
-    echo "17 3 * * * certbot renew --quiet && nginx -t && systemctl reload nginx" ) | crontab -
+    log "⚠️  没找到 certbot.timer / certbot-renew.timer，用 cron 兜底（每天 03:17 续期）"
+    ( crontab -l 2>/dev/null | grep -v 'certbot renew' ;
+      echo "17 3 * * * certbot renew --quiet && nginx -t && systemctl reload nginx" ) | crontab -
 fi
 
 # ---------- 6. 生效（失败自动回滚） ----------
