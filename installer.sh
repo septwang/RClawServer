@@ -231,7 +231,7 @@ if [[ "$SKIP_RUNTIME" != 1 ]]; then
     step "$(say '容器运行时已就绪，跳过安装' 'Container runtime already ready — skipping install')"
   else
     step "$(say '安装容器运行时' 'Installing container runtime')"
-    bash "$ROOT/installer-runtime.sh" --lang "$LOCALE"
+    RCLAW_FROM_MAIN=1 bash "$ROOT/installer-runtime.sh" --lang "$LOCALE"
   fi
 fi
 

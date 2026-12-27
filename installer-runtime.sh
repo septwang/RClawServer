@@ -472,16 +472,16 @@ get_message() {
             ;;
         image_file_not_found)
             if [[ "$LANG" == "en" ]]; then
-                echo "Image file not found: $1"
+                echo "No prebuilt image tar at $1 (it will be built from source later)"
             else
-                echo "找不到镜像文件: $1"
+                echo "未提供预构建镜像 $1（稍后会从源码构建 rclaw-agent:latest）"
             fi
             ;;
         image_file_skip)
             if [[ "$LANG" == "en" ]]; then
-                echo "Skipping image load (file missing)"
+                echo "Skipping image tar load — the main installer builds the image from source later"
             else
-                echo "跳过镜像加载 (文件不存在)"
+                echo "跳过镜像 tar 加载 — 主安装脚本稍后会从源码构建镜像"
             fi
             ;;
         image_already_loaded_macos)
@@ -544,18 +544,25 @@ get_message() {
             ;;
         
         # ==================== 完成 ====================
+        runtime_step_done)
+            if [[ "$LANG" == "en" ]]; then
+                echo "Container runtime step complete — continuing with the main installer..."
+            else
+                echo "容器运行时步骤完成 — 继续主安装脚本的后续步骤…"
+            fi
+            ;;
         install_complete_title)
             if [[ "$LANG" == "en" ]]; then
-                echo "RClaw installation complete!"
+                echo "Container runtime is ready"
             else
-                echo "RClaw 安装完成！"
+                echo "容器运行时已就绪"
             fi
             ;;
         install_complete_next)
             if [[ "$LANG" == "en" ]]; then
-                echo "Next step: run ./start.sh to start the service"
+                echo "For the full installation, run ./installer.sh (Chrome, API key, build, deployment)"
             else
-                echo "下一步: 运行 ./start.sh 启动服务"
+                echo "如需完整安装，请运行 ./installer.sh（继续 Chrome / API Key / 编译 / 部署）"
             fi
             ;;
         install_complete_status)
@@ -1089,14 +1096,7 @@ load_container_image() {
     
     local image_file="$SCRIPT_DIR/$CONTAINER_DIR/$IMAGE_FILE_NAME"
     
-    # 检查镜像文件是否存在
-    if [[ ! -f "$image_file" ]]; then
-        log_warn "image_file_not_found" "$image_file"
-        log_warn "image_file_skip"
-        return 0
-    fi
-    
-    # 检查镜像是否已加载，已加载则跳过
+    # 镜像已存在：不必要求预构建 tar
     if check_image_loaded; then
         if [[ "$OS" == "macos" ]]; then
             log_info "image_already_loaded_macos"
@@ -1106,6 +1106,13 @@ load_container_image() {
         return 0
     fi
     
+    # 官网资源包不带预构建 rclaw-agent.tar；稍后由主安装脚本从源码构建。
+    if [[ ! -f "$image_file" ]]; then
+        log_info "image_file_not_found" "$image_file"
+        log_info "image_file_skip"
+        return 0
+    fi
+
     # 加载镜像
     if [[ "$OS" == "macos" ]]; then
         container image load -i "$image_file"
@@ -1202,14 +1209,18 @@ main() {
     write_install_status
     
     # 6. 输出完成信息
-    echo ""
-    echo "=========================================="
-    echo -e "${GREEN}[INFO] $(get_message install_complete_title)${NC}"
-    echo "=========================================="
-    echo "  $(get_message install_complete_status "$INSTALL_STATUS_FILE")"
-    echo ""
-    echo "  $(get_message install_complete_next)"
-    echo "=========================================="
+    if [[ "${RCLAW_FROM_MAIN:-0}" == "1" ]]; then
+        echo "  $(get_message runtime_step_done)"
+    else
+        echo ""
+        echo "=========================================="
+        echo -e "${GREEN}[INFO] $(get_message install_complete_title)${NC}"
+        echo "=========================================="
+        echo "  $(get_message install_complete_status "$INSTALL_STATUS_FILE")"
+        echo ""
+        echo "  $(get_message install_complete_next)"
+        echo "=========================================="
+    fi
 }
 
 
