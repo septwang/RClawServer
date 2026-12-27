@@ -88,6 +88,8 @@ cd RClawServer
 
 安装脚本会装好依赖、构建并启动服务，最后打印中台地址和首个账号的邀请码。
 
+**支持的 Linux：** Ubuntu 22.04/24.04、Debian 12/13、Rocky Linux / AlmaLinux / CentOS Stream / RHEL 9/10（x86_64，systemd）。安装脚本会先读取 `/etc/os-release`，其它发行版或版本会直接提示并退出。
+
 **第一个账号：** 主服务第一次使用空数据库启动时，会生成 `store/initial-admin-invite.txt`。用里面的 bootstrap 邀请码在 RClaw Connector 注册页注册——这个账号会成为实例主账号。邀请码只能用一次、72 小时内有效，不要公开发出去。
 
 **更多账号：** 用主账号登录个人中台 → 账号管理 → 生成邀请码。邀请码只能使用一次、24 小时内有效、只显示一次。

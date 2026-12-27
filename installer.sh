@@ -26,6 +26,9 @@ RClaw one-click installer
   ./installer.sh --skip-runtime  Skip runtime installation
   ./installer.sh --skip-deps     Skip browser / CJK font installation
   ./installer.sh --skip-build    Skip compilation
+
+Supported Linux (x86_64, systemd): Ubuntu 22.04/24.04, Debian 12/13,
+Rocky Linux / AlmaLinux / CentOS Stream / RHEL 9/10.
 EOF
       exit 0 ;;
     *) echo "Unknown argument: $1"; exit 1 ;;
@@ -58,6 +61,34 @@ case "$OSTYPE" in
 esac
 step "$(say '检测到系统' 'Detected OS'): $OS ($(uname -m))"
 
+if [[ "$OS" == linux ]]; then
+  if [[ ! -r /etc/os-release ]]; then
+    echo "Cannot read /etc/os-release; this Linux distribution is not supported."
+    exit 1
+  fi
+  . /etc/os-release
+  DISTRO_ID="${ID:-unknown}"
+  DISTRO_VERSION="${VERSION_ID:-unknown}"
+  DISTRO_NAME="${PRETTY_NAME:-$DISTRO_ID $DISTRO_VERSION}"
+  DISTRO_MAJOR="${DISTRO_VERSION%%.*}"
+  OS_FAMILY=""
+  case "$DISTRO_ID" in
+    ubuntu)
+      case "$DISTRO_VERSION" in 22.04|24.04) OS_FAMILY=debian ;; esac ;;
+    debian)
+      case "$DISTRO_MAJOR" in 12|13) OS_FAMILY=debian ;; esac ;;
+    rocky|almalinux|centos|rhel)
+      case "$DISTRO_MAJOR" in 9|10) OS_FAMILY=redhat ;; esac ;;
+  esac
+  step "$(say "Linux 发行版: $DISTRO_NAME" "Linux distribution: $DISTRO_NAME")"
+  if [[ -z "$OS_FAMILY" ]]; then
+    echo "Unsupported Linux distribution: $DISTRO_NAME"
+    echo "Supported: Ubuntu 22.04/24.04, Debian 12/13, Rocky/AlmaLinux/CentOS Stream/RHEL 9/10."
+    exit 1
+  fi
+  echo "$(say '包管理器族' 'Package manager family'): $OS_FAMILY"
+fi
+
 RUNTIME_READY=0
 if [[ "$SKIP_RUNTIME" != 1 ]] && bash "$ROOT/installer-runtime.sh" --lang "$LOCALE" --check >/dev/null 2>&1; then
   RUNTIME_READY=1
@@ -78,6 +109,8 @@ ensure_curl() {
   say "未找到 curl，尝试安装…" "curl not found; installing..."
   if command -v apt-get >/dev/null 2>&1; then
     sudo apt-get update && sudo apt-get install -y curl ca-certificates
+  elif command -v dnf >/dev/null 2>&1; then
+    sudo dnf install -y curl ca-certificates
   else
     echo "curl is required. Please install curl and re-run."; exit 1
   fi
@@ -108,7 +141,7 @@ ensure_python() {
   fi
   command -v python3 >/dev/null 2>&1 || { echo "Python 3 installation failed"; exit 1; }
   if ! python3 -c 'import ensurepip' >/dev/null 2>&1; then
-    echo "Python venv/ensurepip support is still missing (try: sudo apt install python3-venv)"
+    echo "Python venv/ensurepip support is still missing (try: sudo apt install python3-venv on Debian/Ubuntu or sudo dnf install python3-pip on RHEL family)"
     exit 1
   fi
   echo "Python: $(python3 --version 2>&1)"
@@ -271,8 +304,8 @@ if [[ "$SKIP_DEPS" != 1 ]]; then
     if command -v fc-list >/dev/null 2>&1 && fc-list :lang=zh 2>/dev/null | grep -q .; then FONTS_OK=1; fi
     if [[ "$FONTS_OK" == 1 ]]; then echo "中文字体: 已安装"; else echo "中文字体: 未检测到"; fi
     if [[ -n "$CHROME_BIN" && "$FONTS_OK" == 1 ]]; then
-      echo "Chrome 与中文字体已就绪，跳过 apt 安装。"
-    elif command -v apt-get >/dev/null 2>&1; then
+      echo "Chrome 与中文字体已就绪，跳过安装。"
+    elif [[ "$OS_FAMILY" == debian ]]; then
       sudo apt-get update
       sudo apt-get install -y ca-certificates curl gnupg fonts-noto-cjk
       if [[ -z "$CHROME_BIN" ]]; then
@@ -285,8 +318,23 @@ if [[ "$SKIP_DEPS" != 1 ]]; then
           echo "Warning: Google Chrome package for this architecture must be installed manually."
         fi
       fi
+    elif [[ "$OS_FAMILY" == redhat ]]; then
+      sudo dnf install -y ca-certificates curl gnupg2 fontconfig
+      if [[ "$FONTS_OK" != 1 ]]; then
+        sudo dnf install -y google-noto-sans-cjk-ttc-fonts 2>/dev/null || sudo dnf install -y google-noto-sans-cjk-fonts || echo "Warning: Noto CJK fonts install failed."
+      fi
+      if [[ -z "$CHROME_BIN" ]]; then
+        if [[ "$(uname -m)" == x86_64 ]]; then
+          tmp_rpm="$(mktemp --suffix=.rpm)"
+          curl -fL -o "$tmp_rpm" https://dl.google.com/linux/direct/google-chrome-stable_current_x86_64.rpm
+          sudo dnf install -y "$tmp_rpm" || echo "Warning: Chrome install failed; browser tools need Chrome."
+          rm -f "$tmp_rpm"
+        else
+          echo "Warning: Google Chrome package for this architecture must be installed manually."
+        fi
+      fi
     else
-      echo "Warning: apt-get not found. Install Google Chrome and CJK fonts manually."
+      echo "Warning: unsupported package manager family: $OS_FAMILY"
     fi
   else
     if [[ -d "/Applications/Google Chrome.app" || -d "$HOME/Applications/Google Chrome.app" ]]; then
