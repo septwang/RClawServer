@@ -255,12 +255,23 @@ fi
 # 2. Browser and CJK fonts
 # ------------------------------------------------------------
 if [[ "$SKIP_DEPS" != 1 ]]; then
-  step "$(say '安装 Google Chrome 与中文字体' 'Installing Google Chrome and CJK fonts')"
+  step "$(say '检查 / 安装 Google Chrome 与中文字体' 'Checking / installing Google Chrome and CJK fonts')"
   if [[ "$OS" == linux ]]; then
-    if command -v apt-get >/dev/null 2>&1; then
+    CHROME_BIN="$(command -v google-chrome-stable || command -v google-chrome || true)"
+    if [[ -n "$CHROME_BIN" ]]; then
+      echo "Google Chrome: 已安装 — $("$CHROME_BIN" --version 2>/dev/null || echo "$CHROME_BIN")"
+    else
+      echo "Google Chrome: 未安装"
+    fi
+    FONTS_OK=0
+    if command -v fc-list >/dev/null 2>&1 && fc-list :lang=zh 2>/dev/null | grep -q .; then FONTS_OK=1; fi
+    if [[ "$FONTS_OK" == 1 ]]; then echo "中文字体: 已安装"; else echo "中文字体: 未检测到"; fi
+    if [[ -n "$CHROME_BIN" && "$FONTS_OK" == 1 ]]; then
+      echo "Chrome 与中文字体已就绪，跳过 apt 安装。"
+    elif command -v apt-get >/dev/null 2>&1; then
       sudo apt-get update
       sudo apt-get install -y ca-certificates curl gnupg fonts-noto-cjk
-      if ! command -v google-chrome-stable >/dev/null 2>&1 && ! command -v google-chrome >/dev/null 2>&1; then
+      if [[ -z "$CHROME_BIN" ]]; then
         if [[ "$(uname -m)" == x86_64 ]]; then
           tmp_deb="$(mktemp --suffix=.deb)"
           curl -fL -o "$tmp_deb" https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
@@ -274,7 +285,9 @@ if [[ "$SKIP_DEPS" != 1 ]]; then
       echo "Warning: apt-get not found. Install Google Chrome and CJK fonts manually."
     fi
   else
-    if [[ ! -d "/Applications/Google Chrome.app" && ! -d "$HOME/Applications/Google Chrome.app" ]]; then
+    if [[ -d "/Applications/Google Chrome.app" || -d "$HOME/Applications/Google Chrome.app" ]]; then
+      echo "Google Chrome: 已安装"
+    else
       echo
       echo "⚠️  macOS: 请自行安装 Google Chrome（浏览器工具需要它）: https://www.google.com/chrome/"
       say "安装完成后按回车继续…" "Install it, then press Enter to continue..."
@@ -309,20 +322,63 @@ PY
   chmod 600 .env
 }
 
+dashscope_models_url() {
+  local base="${RCLAW_EMBEDDING_BASE_URL:-$(get_env_value RCLAW_EMBEDDING_BASE_URL)}"
+  base="${base:-https://dashscope.aliyuncs.com/api/v1}"
+  base="${base%/}"
+  base="${base%/api/v1}"
+  base="${base%/compatible-mode/v1}"
+  printf '%s/api/v1/models\n' "$base"
+}
+
+validate_dashscope_key() {
+  local key="$1" url status body detail count
+  url="$(dashscope_models_url)"
+  body="$(mktemp)"
+  status="$(curl -sS --max-time 25 -o "$body" -w '%{http_code}' -H "Authorization: Bearer $key" "$url" || true)"
+  if [[ "$status" == "200" ]]; then
+    count="$(python3 -c 'import json,sys
+try:
+    d=json.load(open(sys.argv[1])); print(len(d.get("data") or d.get("models") or []))
+except Exception:
+    print("")' "$body" 2>/dev/null || true)"
+    echo "✓ 阿里云百炼 Key 验证通过（${count:-?} 个模型可见）"
+    rm -f "$body"
+    return 0
+  fi
+  detail="$(python3 -c 'import json,sys
+try:
+    d=json.load(open(sys.argv[1])); print(": ".join(x for x in (d.get("code"), d.get("message")) if x))
+except Exception:
+    pass' "$body" 2>/dev/null || true)"
+  echo "✗ 阿里云百炼 Key 验证失败（HTTP ${status:-无响应}）${detail:+ — $detail}"
+  rm -f "$body"
+  return 1
+}
+
 CURRENT_KEY="${DASHSCOPE_API_KEY:-$(get_env_value DASHSCOPE_API_KEY)}"
-if [[ -z "$CURRENT_KEY" ]]; then
+KEY_VALID=0
+if [[ -n "$CURRENT_KEY" ]]; then
+  say "已检测到 DASHSCOPE_API_KEY，正在验证…" "DASHSCOPE_API_KEY found; verifying..."
+  if validate_dashscope_key "$CURRENT_KEY"; then KEY_VALID=1; fi
+fi
+if [[ "$KEY_VALID" != 1 ]]; then
   echo "阿里云百炼: https://bailian.console.aliyun.com/ → API-KEY 管理"
-  echo "Embedding 和 Vision 共用同一个 Key (sk-...)。输入不会回显。"
-  while [[ -z "${CURRENT_KEY:-}" ]]; do
-    read -r -s -p "DASHSCOPE_API_KEY: " CURRENT_KEY; echo
-    [[ "$CURRENT_KEY" == sk-* && ! "$CURRENT_KEY" =~ [[:space:]] ]] || { echo "Key 必须以 sk- 开头且不含空白"; CURRENT_KEY=""; }
+  echo "Embedding 和 Vision 共用同一个 Key (sk-...)。输入会直接显示在终端。"
+  while [[ "$KEY_VALID" != 1 ]]; do
+    read -r -p "DASHSCOPE_API_KEY: " CURRENT_KEY
+    if [[ "$CURRENT_KEY" != sk-* || "$CURRENT_KEY" =~ [[:space:]] ]]; then
+      echo "Key 必须以 sk- 开头且不含空白"
+      CURRENT_KEY=""
+      continue
+    fi
+    echo "已录入：$CURRENT_KEY"
+    if validate_dashscope_key "$CURRENT_KEY"; then KEY_VALID=1; break; fi
+    CURRENT_KEY=""
   done
   set_env_value DASHSCOPE_API_KEY "$CURRENT_KEY"
-else
-  say "已检测到 DASHSCOPE_API_KEY，将沿用现有值。" "DASHSCOPE_API_KEY found; using the existing value."
 fi
 export DASHSCOPE_API_KEY="$CURRENT_KEY"
-# Do not print the key.
 
 # ------------------------------------------------------------
 # 4. Build everything
@@ -336,7 +392,8 @@ if [[ "$SKIP_BUILD" != 1 ]]; then
   done
   for d in "ModelIPCService" "BrowserIpcMcpService"; do
     if [[ -d "$d" ]]; then
-      ( cd "$d" && { [[ -x .venv/bin/python ]] || python3 -m venv .venv; } && source .venv/bin/activate && pip install -r requirements.txt && bash $( [[ "$d" == ModelIPCService ]] && echo model-build.sh || echo browser-build.sh ) )
+      if [[ "$d" == ModelIPCService ]]; then build_script=model-build.sh; else build_script=browser-build.sh; fi
+      ( cd "$d" && { [[ -x .venv/bin/python ]] || python3 -m venv .venv; } && source .venv/bin/activate && pip install -r requirements.txt && bash "$build_script" )
     fi
   done
   step "$(say '生成 LanceDB 模板' 'Generating LanceDB template')"
@@ -346,7 +403,7 @@ if [[ "$SKIP_BUILD" != 1 ]]; then
     python3 lancedb_template/initLanceDB.py
   fi
   step "$(say '构建 rclaw-agent 镜像' 'Building rclaw-agent image')"
-  (cd container && ./rebuild-agent.sh --clean --no-cache)
+  (cd container && ./rebuild-agent.sh)
 fi
 
 # ------------------------------------------------------------
