@@ -1003,6 +1003,69 @@ install_macos_container() {
 # Linux: 安装 Docker Engine
 # ============================================================
 
+# 离线 Docker 包只包含二进制（docker / dockerd / containerd 等），
+# 全新 Ubuntu 没有 docker.service。缺少时补一份静态二进制用 unit；
+# 已有发行版 unit 的机器不覆盖。
+ensure_docker_systemd_units() {
+    if ! systemctl cat docker.service >/dev/null 2>&1; then
+        sudo tee /etc/systemd/system/docker.service >/dev/null <<'EOF'
+[Unit]
+Description=Docker Application Container Engine
+Documentation=https://docs.docker.com
+After=network-online.target containerd.service
+Wants=network-online.target
+Requires=containerd.service
+
+[Service]
+Type=notify
+ExecStart=/usr/local/bin/dockerd --host=unix:///var/run/docker.sock --containerd=/run/containerd/containerd.sock --group=docker
+ExecReload=/bin/kill -s HUP $MAINPID
+TimeoutStartSec=0
+RestartSec=5
+Restart=always
+StartLimitBurst=0
+LimitNOFILE=infinity
+LimitNPROC=infinity
+LimitCORE=infinity
+TasksMax=infinity
+Delegate=yes
+KillMode=process
+OOMScoreAdjust=-500
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    fi
+
+    if ! systemctl cat containerd.service >/dev/null 2>&1; then
+        sudo tee /etc/systemd/system/containerd.service >/dev/null <<'EOF'
+[Unit]
+Description=containerd container runtime
+Documentation=https://containerd.io
+After=network.target local-fs.target
+
+[Service]
+ExecStartPre=-/sbin/modprobe overlay
+ExecStart=/usr/local/bin/containerd
+Type=notify
+Delegate=yes
+KillMode=process
+Restart=always
+RestartSec=5
+LimitNPROC=infinity
+LimitCORE=infinity
+LimitNOFILE=1048576
+TasksMax=infinity
+OOMScoreAdjust=-999
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    fi
+
+    sudo systemctl daemon-reload
+}
+
 install_linux_docker() {
     log_step "step_install_linux"
     progress "install_container" 20 "progress_install_container"
@@ -1058,13 +1121,22 @@ install_linux_docker() {
     
     if command -v systemctl &> /dev/null; then
         # 使用 systemd 管理 Docker
+        ensure_docker_systemd_units
         if systemctl is-active docker &> /dev/null; then
             log_info "docker_service_running"
         else
-            sudo systemctl enable docker
-            sudo systemctl start docker
+            sudo systemctl enable containerd.service docker.service
+            sudo systemctl start containerd.service docker.service
             log_info "docker_service_started"
         fi
+
+        # dockerd 可能刚启动、socket 还没就绪。用 sudo 检查，避免
+        # 当前 shell 还未拿到新 docker 组权限导致误判。
+        local _i
+        for _i in $(seq 1 20); do
+            sudo docker info &>/dev/null && break
+            sleep 1
+        done
     else
         # 无 systemd，直接启动 dockerd 守护进程
         if pgrep -f "dockerd" > /dev/null; then
@@ -1077,7 +1149,7 @@ install_linux_docker() {
     fi
     
     # --- 5. 验证 Docker 服务 ---
-    if docker info &> /dev/null; then
+    if sudo docker info &> /dev/null; then
         log_info "docker_service_ok"
     else
         log_warn "docker_service_warn"
