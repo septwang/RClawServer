@@ -1,135 +1,110 @@
 <p align="center">
-  <img src="docs/assets/logo.png" alt="RClaw" width="88">
+  <img src="https://raw.githubusercontent.com/septwang/RClawServer/main/docs/assets/logo.png" alt="RClaw" width="88">
 </p>
 
-<h1 align="center">RClaw Server · 个人云端版</h1>
+<h1 align="center">RClaw Server</h1>
 
 <p align="center">
-  <strong>自托管、有记忆、多 Agent 的个人 AI Agent 后端。</strong><br>
-  每个 Agent 都有自己的记忆、工作区和任务；账号由邀请码建立，实例主人掌控一切。
+  <strong>一个懂你的 Agent，<br>无需多个窗口。</strong><br>
+  一个窗口，就是一个长期存在的朋友。
 </p>
 
-[English](README.md) | **简体中文**
+<p align="center">
+  <a href="LICENSE"><img alt="License: AGPLv3 + commercial exemption" src="https://img.shields.io/badge/license-AGPLv3%20%2B%20commercial%20exemption-22c55e?style=flat-square"></a>
+  <img alt="Platform: Linux | macOS" src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS-0ea5e9?style=flat-square">
+  <img alt="Node.js 20+" src="https://img.shields.io/badge/Node.js-%3E%3D20-339933?style=flat-square&logo=nodedotjs&logoColor=white">
+  <img alt="Python 3" src="https://img.shields.io/badge/Python-3.x-3776ab?style=flat-square&logo=python&logoColor=white">
+</p>
 
-[完整部署指南](docs/DEPLOYMENT.zh-CN.md) · [个人中台说明](console/README.zh-CN.md)
+**简体中文** | [English](README.md)
+
+[RClaw 官网](https://rclaw.me) · [下载](https://rclaw.me/download) · [Research](https://rclaw.me/research) · [完整部署](docs/DEPLOYMENT.zh-CN.md)
+
+> **The Chat Window Is a Person. Not a session.**
+> 不是一次会话，是长期关系。
+
+**RClaw Server** 是 RClaw 的自托管 AI Agent 后端。一个实例可以住进多个账号：你、家人、朋友、工作伙伴，每个人都有自己的 Agent。每个 Agent 有自己的名字、身份、形象、性格和规矩，有长期记忆，也有自己的工作区。它记得你说过的所有事情，也会接着上次继续做。
 
 <p align="center">
-  <img src="docs/assets/screenshot-main.png" width="820" alt="RClaw Connector 主界面">
+  <img src="https://raw.githubusercontent.com/septwang/RClawServer/main/docs/assets/screenshot-main.png" width="820" alt="RClaw Connector — Agent 对话与多 Agent 协作">
 </p>
 <p align="center"><sub>RClaw Connector · Agent 对话与多 Agent 协作</sub></p>
 
-> **这是 RClaw 个人版（云端模型版）**：使用阿里云百炼处理 embedding / vision，不需要本地模型。Linux 与 macOS 为同源代码，仅运行脚本不同。
+## ✨ 为什么是 RClaw
 
-## ✨ 功能亮点
-
-- **Memory-first / 长期记忆**：对话、文件和图片进入 Agent 自己的向量记忆，支持历史检索与上下文续接。
-- **每个 Agent 一个工作区**：文件、项目、任务、会话互相隔离，Agent 跑在独立容器里。
-- **Multi-Agent 协作**：Agent 可创建子 Agent、拆解任务、互相发消息并汇报。
-- **工具与浏览器**：浏览器控制、文档解析、图片理解、搜索等 skills，附带浏览器 MCP 桥接服务。
-- **个人中台**：主账号登录控制台，管理 API Key、App 账号、邀请码、实例启停和审计日志。
-- **自托管、可运维**：提供 systemd 开机自启、Nginx + Let's Encrypt HTTPS 脚本。
-- **无需 GPU**：云端模型版通过阿里云百炼 API 完成 embedding / vision，只需一个 `DASHSCOPE_API_KEY`。
+- **一个窗口，一个长期存在的朋友** — 你给它起名字、给它身份和形象，也给它性格；你定下的规矩，它永远记得。
+- **一个实例，多个账号** — 把最亲近的家人、朋友、工作伙伴邀请进来。每个人都有自己的 Agent：它懂自己的主人，也让彼此更懂对方。Agent 不是替代人，是人与人之间的一座桥。
+- **记忆有地址，不必占座** — 聊天、文件、图片、语音，都留在你的后端，成为可寻回的证据。它们不必塞进每一次上下文，需要时再按地址找回来。
+- **共享项目状态，人在环内** — 任务、里程碑、负责人和复核人看同一份进度；Agent 先把证据和方案准备好，关键节点由人来确认。
+- **每一步，都看得见** — 用了什么工具、传了什么参数、花了多久、拿到什么结果，都有记录，随时回看。
+- **你的数据，你说了算** — 自托管。文件、记忆、项目在自己的后端，模型由你选择。
+- **真的能做事** — 浏览器控制、文档 / Office 解析、图片理解、搜索等 skills；支持多 Agent、子 Agent、项目工作区与浏览器 MCP 桥接服务。
 
 <p align="center">
-  <img src="docs/assets/screenshot-new-agent.png" width="820" alt="RClaw Connector 新建 Agent">
+  <img src="https://raw.githubusercontent.com/septwang/RClawServer/main/docs/assets/screenshot-new-agent.png" width="820" alt="RClaw Connector — 新建 Agent">
 </p>
 <p align="center"><sub>RClaw Connector · 新建 Agent</sub></p>
 
-## 🔑 第一次注册：邀请码从哪里来？
+## 🧭 四个场景
 
-**个人版 App 注册必须填写邀请码。** 全新实例的第一个账号使用“初始化邀请码”：
+同一个实例，同一套 Agent 界面：
 
-1. 空数据库下第一次启动主程序，会生成：
+1. **01 · 约人** — 它记得你想见谁，替你去问对方 Agent 的时间，再带着一个具体方案来问你。
+2. **02 · 爸妈的健康** — 向爸妈的健康管家要一份 30 天月报。
+3. **03 · 孩子的学习** — 找李老师汇总孩子这一个月的学习报告。
+4. **04 · FDE PMO** — 某制造工厂 FDE 项目：完整的 FDE PMO，每个角色都在环内；关键节点由人确认。
 
-   ```text
-   <项目根>/store/initial-admin-invite.txt
-   ```
+完整故事见 [rclaw.me](https://rclaw.me) · [Research](https://rclaw.me/research)
 
-   默认路径就是仓库根目录下的 `store/initial-admin-invite.txt`。如果设置了 `STORE_DIR`，去该目录找。
-
-2. 在服务器上查看（部署用户能读即可，文件权限 0600）：
-
-   ```bash
-   cat store/initial-admin-invite.txt
-   ```
-
-3. 打开 **RClaw Connector 的注册页**，填写邮箱、密码、姓名，把文件里的邀请码粘到「邀请码」输入框，提交注册。
-
-4. 注册成功后：
-   - 这个第一个账号自动成为 **实例主账号**（`is_instance_admin = 1`）
-   - 初始化邀请码立即失效，文件自动删除
-   - 以后用这个邮箱 + 密码登录中台
-
-5. 打开 `http://<服务器地址>:8443/`（或你配置的 HTTPS 地址），用刚才的账号登录中台，然后才可以在「账号管理」里生成后续邀请码。
-
-**注意事项**
-
-- 初始化邀请码一次性使用、**72 小时有效**，不写入日志；不要发到公开渠道。
-- 如果文件不存在：先确认主程序已启动过、当前仍是空库、且还没有 `is_instance_admin` 账号。
-- 初始化码过期且仍无用户：删除该文件后重启主程序会重新生成。
-- **已经存在用户的旧实例不会生成初始化邀请码**。升级后继续用已有主账号（拥有主 Agent 的账号）登录。
-- 中台不提供“默认管理员密码”，没有 super_admin / 公司 / 员工那套账号。
-
-后续要邀请其他人：
-
-1. 主账号登录中台 →「账号管理」→「生成邀请码」
-2. 邀请码 **一次性、24 小时有效、只显示一次**；关闭弹窗后只能看状态，拿不到明文
-3. 对方在 App 注册页填入该邀请码即可注册
-
-## 🚀 快速开始
-
-推荐直接用一键安装（中文交互；`--lang en` 切英文）：
-
-```bash
-./installer.sh
-```
-
-它先让你选择语言（1: 中文，2: English；也可用 `--lang` 跳过）。缺 Node.js 22 LTS 或缺 Python 3 时会自动下载安装，然后安装容器运行时和离线资源、Linux 下安装 Google Chrome 与中文字体（macOS 会提醒你自己装 Chrome）、询问 `DASHSCOPE_API_KEY`、编译全部组件和 `rclaw-agent` 镜像、询问有没有域名、启动服务（Linux systemd / macOS launchd）、等主程序生成初始化邀请码，最后打印中台地址和邀请码。
-
-> 如果 Docker 是刚安装、当前 shell 还没拿到 docker 组权限，脚本会自动用 `sg docker` 重新进入并继续。
->
-> 本地缺少运行时资源时，脚本会从 `https://rclaw.me/api/installer-assets?platform=linux|macos` 获取隐藏的对应平台资源包，校验 SHA-256 后解压到 `agentcontainerInstaller/`。可用 `RCLAW_SITE_URL` 指向其他镜像。
-
-手动分步、Nginx / HTTPS 和故障排查见 **[docs/DEPLOYMENT.zh-CN.md](docs/DEPLOYMENT.zh-CN.md)**。
-
-## 👤 账号与权限
-
-- **主账号**（`is_instance_admin = 1`）：唯一能登录中台；不能停用、不能删除。
-- **普通 App 账号**：可以正常登录 App，不能登录中台。
-- **邀请码只用于 App 新账号注册**，管理员不能在中台直接建号，也不能代改别人的密码。
-- **停用账号**：立即禁止登录并让旧 token 失效，但**不会停止其名下 Agent 的运行**。
-- **修改密码**：撤销 refresh token；旧 access token 通过 `password_changed_at` 立即失效，中台会清登录态。
-- **删除账号**：主账号永远不可删。非主账号若有已注册 Agent：
-  - Agent 是项目 `owner / manager / editor` → 阻止删除（`ACCOUNT_HAS_PROJECT_AGENTS`），先退出或转交项目
-  - Agent 只是 `viewer` 或没有项目关系 → 用既有 `POST /api/agents/delete` 逻辑批量归档，再删账号
-  - 归档目录：`<项目根>/deletedAgentInfor/{jid}`
-  - Agent 归档失败时账号不会删除
-
-## 🧭 架构
+## 🏗 仓库内容
 
 ```text
-RClaw Connector（App）
+RClaw Connector（客户端）
         │ HTTPS / WebSocket
         ▼
 RClaw 主服务 (:3000) ── Docker Agent 容器
         ├─ ModelIPCService       ── 阿里云百炼 embedding / vision
         ├─ BrowserIpcMcpService  ── Playwright / MCP
-        └─ 个人中台 (:8443)      ── 账号 / 邀请码 / API Key / 实例状态
+        └─ 个人中台 (:8443)       ── 账号 / 邀请码 / API Key / 实例控制
 ```
 
-- `src/`：主服务 TypeScript 源码
-- `console/`：个人中台（TS + 静态页面 + SQLite）
-- `container/`：Agent 容器运行时
-- `ModelIPCService/`：模型服务
-- `BrowserIpcMcpService/`：浏览器 MCP 桥接
-- `docs/DEPLOYMENT.zh-CN.md`：完整部署指南（English: [DEPLOYMENT.md](docs/DEPLOYMENT.md)）
+- `src/` — 主服务（TypeScript）
+- `console/` — 个人中台：账号、邀请码、API Key、实例控制、审计日志
+- `container/` — Agent 容器运行时
+- `ModelIPCService/` — 模型服务
+- `BrowserIpcMcpService/` — 浏览器 MCP 桥接服务
+- `docs/DEPLOYMENT.zh-CN.md` — 完整部署指南（[English](docs/DEPLOYMENT.md)）
+
+## 🚀 快速开始
+
+> Linux 用 [`main`](https://github.com/septwang/RClawServer/tree/main)，macOS 用 [`macOS`](https://github.com/septwang/RClawServer/tree/macOS)。
+> 这是**个人云端模型版**：embedding 与 vision 使用阿里云百炼，需要 `DASHSCOPE_API_KEY`，不需要本地 GPU。
+
+```bash
+git clone https://github.com/septwang/RClawServer.git
+cd RClawServer
+./installer.sh
+```
+
+安装脚本会装好依赖、构建并启动服务，最后打印中台地址和首个账号的邀请码。
+
+**第一个账号：** 主服务第一次使用空数据库启动时，会生成 `store/initial-admin-invite.txt`。用里面的 bootstrap 邀请码在 RClaw Connector 注册页注册——这个账号会成为实例主账号。邀请码只能用一次、72 小时内有效，不要公开发出去。
+
+**更多账号：** 用主账号登录个人中台 → 账号管理 → 生成邀请码。邀请码只能使用一次、24 小时内有效、只显示一次。
+
+前置条件、手动编译步骤、Nginx / HTTPS 和排障：见 [docs/DEPLOYMENT.zh-CN.md](docs/DEPLOYMENT.zh-CN.md)。
 
 ## 📚 文档
 
-- [完整编译与部署指南](docs/DEPLOYMENT.zh-CN.md) · [English](docs/DEPLOYMENT.md)
+- [完整部署指南](docs/DEPLOYMENT.zh-CN.md) · [English](docs/DEPLOYMENT.md)
 - [个人中台说明](console/README.zh-CN.md) · [English](console/README.md)
-- [License](LICENSE)
+- [架构规范（中文）](<DAOS规范_v1.0_Digital_Self_Operating_System_Specification.md>) · [English](DAOS_Specification_v1.0.md)
+- [RClaw Connector](https://github.com/septwang/RClawConnector) · [RClaw Theme SDK](https://github.com/septwang/RClawConnectorThemeSDK)
 
 ## License
 
 [AGPLv3 + commercial exemption](LICENSE)
+
+---
+
+Issues 和 pull requests 都欢迎。如果 RClaw 对你有帮助，欢迎点一个 Star ⭐。
