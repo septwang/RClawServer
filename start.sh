@@ -66,78 +66,7 @@ echo "[PROGRESS] start|20|检查安装状态..."
 # ================================================================
 # 进度标记：40%
 # ================================================================
-echo "[PROGRESS] start|40|检查 API Key..."
-
-# ----------------------------------------------------------------
-# 只检查一件事：.env 里有没有一个能用的 API Key
-#
-# 纯云端版不加载任何本地模型，所以这里**不再检查模型文件/模型服务**
-# （那些检查在云端版里没有意义，只会让启动凭白失败）。
-# 真正会挡住启动的只有"没配 Key" —— embedding 和 vision 都调不通。
-#
-# 三个键任一有值即可（优先级：独立 Key > 共用 Key）
-# ----------------------------------------------------------------
-API_KEY_OK=0
-for _k in RCLAW_EMBEDDING_API_KEY RCLAW_VISION_API_KEY DASHSCOPE_API_KEY; do
-    _v=$(grep -E "^[[:space:]]*${_k}[[:space:]]*=" .env 2>/dev/null | tail -1 | cut -d= -f2- | tr -d ' "'\''' 2>/dev/null)
-    if [[ -n "$_v" ]]; then
-        API_KEY_OK=1
-        _api_key="$_v"
-        break
-    fi
-done
-
-if [[ "$API_KEY_OK" -eq 0 ]]; then
-    echo "[ERROR] .env 里没有可用的 API Key"
-    echo "[ERROR] 请在 .env 里配置 DASHSCOPE_API_KEY=sk-xxxx（阿里云百炼）"
-    echo "[PROGRESS] start|0|缺少 API Key"
-    exit 1
-fi
-
-# ----------------------------------------------------------------
-# 「有值」不等于「能用」：拿这个 Key 真调一次百炼接口
-#
-#   - 用最便宜的 text-embedding-v3 发一个单词，只看 HTTP 状态码
-#   - 200         → Key 有效
-#   - 401 / 403   → Key 无效（或没开通这个服务）
-#   - 超时 / 连不上 → **也拒绝启动**：连不上就没法确认 Key 能用，
-#     带着一个没验证过的 Key 起服务，后面 embedding 全失败更难查。
-#     确实在离线环境跑，用 START_SKIP_KEY_CHECK=1 显式跳过。
-#
-# 想跳过这一步（比如在完全离线的机器上）：START_SKIP_KEY_CHECK=1 ./start.sh
-# ----------------------------------------------------------------
-if [[ "${START_SKIP_KEY_CHECK:-0}" != "1" ]]; then
-    _base=$(grep -E "^[[:space:]]*RCLAW_EMBEDDING_BASE_URL[[:space:]]*=" .env 2>/dev/null | tail -1 | cut -d= -f2- | tr -d ' "'\''' 2>/dev/null)
-    _base=${_base:-https://dashscope.aliyuncs.com/api/v1}
-    echo "[INFO] 正在验证 API Key（调一次 text-embedding-v3）..."
-    _code=$(curl -s -o /tmp/rclaw-keycheck.json -w "%{http_code}" --max-time 10 \
-        -X POST "${_base%/}/services/embeddings/text-embedding/text-embedding" \
-        -H "Authorization: Bearer ${_api_key}" \
-        -H "Content-Type: application/json" \
-        -d '{"model":"text-embedding-v3","input":{"texts":["ping"]}}' 2>/dev/null)
-    case "$_code" in
-        200)
-            echo "[INFO] ✅ API Key 有效"
-            ;;
-        401|403)
-            echo "[ERROR] API Key 无效（HTTP ${_code}）：Key 错了，或这个 Key 没开通百炼的 embedding 服务"
-            echo "[ERROR] 到 https://bailian.console.aliyun.com/ 重新生成一个再填进 .env"
-            echo "[PROGRESS] start|0|API Key 无效"
-            exit 1
-            ;;
-        000|"")
-            echo "[ERROR] 连不上百炼（走不到鉴权这一步），没法确认 API Key 是否可用"
-            echo "[ERROR] 检查：这台机器能出外网吗？DNS 通吗？代理配了吗？"
-            echo "[ERROR] 如果确定要跳过这项检查：START_SKIP_KEY_CHECK=1 ./start.sh"
-            echo "[PROGRESS] start|0|连不上百炼"
-            exit 1
-            ;;
-        *)
-            echo "[WARN] 验证 API Key 返回 HTTP ${_code}（不是 200，但也不是鉴权失败），继续启动"
-            echo "[WARN] 响应：$(head -c 200 /tmp/rclaw-keycheck.json 2>/dev/null)"
-            ;;
-    esac
-fi
+echo "[PROGRESS] start|40|检查模型..."
 
 # ================================================================
 # 进度标记：50%
@@ -166,21 +95,11 @@ fi
 # ================================================================
 echo "[PROGRESS] start|70|检查是否已有运行实例..."
 
-# 服务由 systemd 托管：判活用 `sudo systemctl status rclaw`
-#   （退出码 0 = active(running)；3 = inactive —— 正好用来判断）
-if command -v systemctl >/dev/null 2>&1 && systemctl cat rclaw.service >/dev/null 2>&1; then
-    if sudo systemctl status rclaw >/dev/null 2>&1; then
-        echo "[INFO] 服务已在运行 (PID: $(systemctl show -p MainPID --value rclaw 2>/dev/null))"
-        echo "[PROGRESS] start|100|服务已在运行"
-        exit 0
-    fi
-else
-    EXISTING_PID=$(pgrep -f "dist/index.js" 2>/dev/null | head -1)
-    if [[ -n "$EXISTING_PID" ]]; then
-        echo "[INFO] 服务已在运行 (PID: $EXISTING_PID)"
-        echo "[PROGRESS] start|100|服务已在运行"
-        exit 0
-    fi
+EXISTING_PID=$(pgrep -f "dist/index.js" 2>/dev/null | head -1)
+if [[ -n "$EXISTING_PID" ]]; then
+    echo "[INFO] 服务已在运行 (PID: $EXISTING_PID)"
+    echo "[PROGRESS] start|100|服务已在运行"
+    exit 0
 fi
 
 # ================================================================
@@ -189,32 +108,15 @@ fi
 echo "[PROGRESS] start|80|启动 RClaw 服务..."
 
 # ================================================================
-# 用 systemd 启动（rclaw.service 里跑的是 node dist/index.js）
-#
-#   本脚本负责"启动前的检查"，真正的服务交给 systemd：
-#     - 进程由 systemd 托管（挂了自动拉起、开机自启）
-#     - 本脚本退出后服务继续跑，不依赖这个 shell
-#   没有 systemd 的环境（macOS 开发机）退回直接起 node。
+# 启动 Node 服务
+# 后台运行（&），不阻塞脚本继续执行
+# stdout/stderr 保持默认，Manager 通过管道捕获
 # ================================================================
-if command -v systemctl >/dev/null 2>&1 && systemctl cat rclaw.service >/dev/null 2>&1; then
-    echo "[INFO] 用 systemd 启动: systemctl start rclaw"
-    sudo systemctl start rclaw
-    RC=$?
-    if [[ $RC -ne 0 ]]; then
-        echo "[ERROR] systemctl start rclaw 失败（退出码 ${RC}）"
-        echo "[ERROR] 看详细原因: sudo systemctl status rclaw --no-pager -l"
-        echo "[PROGRESS] start|0|systemd 启动失败"
-        exit 1
-    fi
-    PID=$(systemctl show -p MainPID --value rclaw 2>/dev/null)
-    echo "[INFO] PID: ${PID:-（systemd 托管）}"
-else
-    # 没有 systemd：直接起 node（macOS / 容器里调试用）
-    echo "[INFO] 没有 systemd，直接启动 node dist/index.js"
-    "$NODE_PATH" dist/index.js 2>&1 &
-    PID=$!
-    echo "[INFO] PID: $PID"
-fi
+"$NODE_PATH" dist/index.js 2>&1 &
+
+# 记录进程 ID
+PID=$!
+echo "[INFO] PID: $PID"
 
 # ================================================================
 # 进度标记：90%

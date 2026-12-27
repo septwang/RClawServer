@@ -16,102 +16,35 @@ echo -e "==========================================${NC}"
 STOPPED_ANY=false
 
 # ============================================================
-# 1. 停止主程序（systemd 托管时用 systemctl stop）
+# 1. 停止主程序
 # ============================================================
 echo ""
 echo -e "${YELLOW}🔍 检查 RClaw 主程序...${NC}"
 
-if command -v systemctl >/dev/null 2>&1; then
-    # 先看活着没：status 退出码 0 = active
-    if sudo systemctl status rclaw >/dev/null 2>&1; then
-        echo "   服务在运行，执行: sudo systemctl stop rclaw"
-        sudo systemctl stop rclaw
-        RC=$?
-        if [[ $RC -ne 0 ]]; then
-            echo -e "   ${RED}❌ systemctl stop rclaw 失败（退出码 ${RC}）${NC}"
-            echo "   看详细原因: sudo systemctl status rclaw --no-pager -l"
-        else
-            echo -e "   ${GREEN}✅ RClaw 主程序已停止${NC}"
-            STOPPED_ANY=true
-        fi
-    else
-        # status 非 0：可能是 inactive，也可能是这个 unit 不存在 —— 再看一眼
-        if systemctl cat rclaw.service >/dev/null 2>&1; then
-            echo "   RClaw 主程序未运行（unit 存在，当前 inactive）"
-        else
-            echo "   没有 rclaw.service，按进程停"
-            MAIN_PIDS=$(pgrep -f "dist/index.js" 2>/dev/null || true)
-            if [ -n "$MAIN_PIDS" ]; then
-                echo "   发现进程: $MAIN_PIDS（可能需要 sudo，用 kill -TERM）"
-                sudo kill $MAIN_PIDS 2>/dev/null || kill $MAIN_PIDS 2>/dev/null || true
-                sleep 3
-                STILL=$(pgrep -f "dist/index.js" 2>/dev/null || true)
-                if [ -n "$STILL" ]; then
-                    sudo kill -9 $STILL 2>/dev/null || kill -9 $STILL 2>/dev/null || true
-                fi
-                echo -e "   ${GREEN}✅ 已按进程停止${NC}"
-                STOPPED_ANY=true
-            fi
-        fi
-    fi
+MAIN_PIDS=$(pgrep -f "dist/index.js" 2>/dev/null || true)
+
+if [ -z "$MAIN_PIDS" ]; then
+    echo "   RClaw 主程序未运行"
 else
-    # 没有 systemd（macOS / 容器）：按进程停
-    MAIN_PIDS=$(pgrep -f "dist/index.js" 2>/dev/null || true)
-    if [ -z "$MAIN_PIDS" ]; then
-        echo "   RClaw 主程序未运行"
-    else
-        echo "   发现 RClaw 主程序进程: $MAIN_PIDS"
-        for pid in $MAIN_PIDS; do
-            echo "   正在停止 PID $pid..."
-            kill $pid 2>/dev/null || true
+    echo "   发现 RClaw 主程序进程: $MAIN_PIDS"
+    for pid in $MAIN_PIDS; do
+        echo "   正在停止 PID $pid..."
+        kill $pid 2>/dev/null || true
+    done
+    sleep 5
+
+    REMAINING=$(pgrep -f "dist/index.js" 2>/dev/null || true)
+    if [ -n "$REMAINING" ]; then
+        echo "   进程未响应，强制终止..."
+        for pid in $REMAINING; do
+            kill -9 $pid 2>/dev/null || true
         done
-        sleep 5
-        REMAINING=$(pgrep -f "dist/index.js" 2>/dev/null || true)
-        if [ -n "$REMAINING" ]; then
-            echo "   进程未响应，强制终止..."
-            for pid in $REMAINING; do
-                kill -9 $pid 2>/dev/null || true
-            done
-            echo -e "   ${YELLOW}⚠️  已强制终止${NC}"
-        else
-            echo -e "   ${GREEN}✅ RClaw 主程序已停止${NC}"
-        fi
-        STOPPED_ANY=true
+        echo -e "   ${YELLOW}⚠️  已强制终止${NC}"
+    else
+        echo -e "   ${GREEN}✅ RClaw 主程序已停止${NC}"
     fi
+    STOPPED_ANY=true
 fi
-
-# ============================================================
-# 1b. 兜底：按端口强杀
-# ============================================================
-#   为什么还要这一步：
-#     systemd 的 unit 名/命令行可能跟脚本假设的不一样
-#     （比如不是 rclaw.service、或者跑的是 tsx 而不是 node dist/index.js），
-#     这时候上面两条路都找不到它 —— 但**端口是硬的**：
-#     3000/3001/3004 只要还占着，就是主程序还在。
-#   用 fuser/lsof 两个都试，谁在就杀谁。
-echo ""
-echo -e "${YELLOW}🔍 兜底检查端口 3000/3001/3004...${NC}"
-
-for _port in 3000 3001 3004; do
-    _pids=""
-    if command -v fuser >/dev/null 2>&1; then
-        _pids=$(sudo fuser ${_port}/tcp 2>/dev/null || true)
-    elif command -v lsof >/dev/null 2>&1; then
-        _pids=$(sudo lsof -ti:${_port} 2>/dev/null || true)
-    fi
-    _pids=$(echo "$_pids" | tr -s ' ' '\n' | grep -E '^[0-9]+$' | sort -u | tr '\n' ' ')
-    if [ -n "$_pids" ]; then
-        echo "   端口 ${_port} 仍被占用: ${_pids}，强制停止"
-        sudo kill -TERM $_pids 2>/dev/null || true
-        sleep 2
-        for _p in $_pids; do
-            kill -0 "$_p" 2>/dev/null && sudo kill -9 "$_p" 2>/dev/null || true
-        done
-        STOPPED_ANY=true
-    else
-        echo "   端口 ${_port} 已空闲"
-    fi
-done
 
 # ============================================================
 # 2. 停止浏览器服务

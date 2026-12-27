@@ -103,20 +103,6 @@ function ownedAgentIds(owners: Record<string, { accountId: string }>, userId: st
     .map(([agentId]) => agentId);
 }
 
-/** 工作区按 Agent 隔离：可选的 ?agent_id=... 表示“以这个 Agent 的视角”。 */
-function queryAgentId(req: any): string {
-  const raw = req?.query?.agent_id;
-  return typeof raw === 'string' ? raw.trim() : '';
-}
-
-function readableProjectRole(userId: string, projectId: string, req: any): string | null {
-  const agentId = queryAgentId(req);
-  if (!agentId) return bestProjectRoleForAccount(userId, projectId);
-  const owners = getAgentOwnerDirectory();
-  if (!ownedAgentIds(owners, userId).includes(agentId)) return null;
-  return getProjectRole(projectId, agentId);
-}
-
 /**
  * GET /api/projects/list
  * 当前账号下任一 Agent 可以访问的 Project，按账号内最高角色合并，按 updated_at 倒序。
@@ -127,13 +113,8 @@ router.get('/list', (req, res) => {
   if (!userId) return res.status(401).json({ error: 'Not authenticated', code: 'AUTH_UNAUTHENTICATED' });
   try {
     const owners = getAgentOwnerDirectory();
-    const ownedIds = ownedAgentIds(owners, userId);
-    const requestedAgentId = queryAgentId(req);
-    if (requestedAgentId && !ownedIds.includes(requestedAgentId)) {
-      throw new ProjectError('PROJECT_FORBIDDEN', '该 Agent 不属于当前账号', 403);
-    }
     const byId = new Map<string, any>();
-    for (const agentId of (requestedAgentId ? [requestedAgentId] : ownedIds)) {
+    for (const agentId of ownedAgentIds(owners, userId)) {
       for (const project of listProjectsForAgent(agentId)) {
         const existing = byId.get(project.id);
         if (!existing
@@ -145,10 +126,7 @@ router.get('/list', (req, res) => {
     const projects = [...byId.values()]
       .sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')))
       .map((p) => ({ ...p, owner_name: resolveAgentName(p.owner_agent_id) }));
-    return res.json({
-      projects,
-      ...(requestedAgentId ? { agent_scoped: true, agent_id: requestedAgentId } : {}),
-    });
+    return res.json({ projects });
   } catch (err) {
     return sendProjectError(res, err);
   }
@@ -166,7 +144,7 @@ router.get('/files', (req, res) => {
   if (!projectId) return res.status(400).json({ error: 'project_id is required', code: 'PROJECT_BAD_ARGUMENT' });
   try {
     if (!getProject(projectId)) throw new ProjectError('PROJECT_NOT_FOUND', '项目不存在', 404);
-    if (!readableProjectRole(userId, projectId, req)) {
+    if (!bestProjectRoleForAccount(userId, projectId)) {
       throw new ProjectError('PROJECT_FORBIDDEN', '你没有权限查看这个项目', 403);
     }
     const subpath = typeof req.query.subpath === 'string' ? req.query.subpath : '';
@@ -206,7 +184,7 @@ router.get('/files/content', (req, res) => {
   }
   try {
     if (!getProject(projectId)) throw new ProjectError('PROJECT_NOT_FOUND', '项目不存在', 404);
-    if (!readableProjectRole(userId, projectId, req)) {
+    if (!bestProjectRoleForAccount(userId, projectId)) {
       throw new ProjectError('PROJECT_FORBIDDEN', '你没有权限查看这个项目', 403);
     }
     const target = safeProjectFilePath(projectId, filename);
@@ -241,22 +219,13 @@ router.get('/detail', (req, res) => {
   if (!projectId) return res.status(400).json({ error: 'project_id is required', code: 'PROJECT_BAD_ARGUMENT' });
   try {
     const owners = getAgentOwnerDirectory();
-    const ownedIds = ownedAgentIds(owners, userId);
-    const requestedAgentId = queryAgentId(req);
     let actingAgentId = '';
-    if (requestedAgentId) {
-      if (!ownedIds.includes(requestedAgentId) || !getProjectRole(projectId, requestedAgentId)) {
-        throw new ProjectError('PROJECT_FORBIDDEN', '该 Agent 无权查看这个项目', 403);
-      }
-      actingAgentId = requestedAgentId;
-    } else {
-      let bestRank = 0;
-      for (const agentId of ownedIds) {
-        const role = getProjectRole(projectId, agentId);
-        if (role && PROJECT_ROLE_RANK[role] > bestRank) {
-          bestRank = PROJECT_ROLE_RANK[role];
-          actingAgentId = agentId;
-        }
+    let bestRank = 0;
+    for (const agentId of ownedAgentIds(owners, userId)) {
+      const role = getProjectRole(projectId, agentId);
+      if (role && PROJECT_ROLE_RANK[role] > bestRank) {
+        bestRank = PROJECT_ROLE_RANK[role];
+        actingAgentId = agentId;
       }
     }
     if (!actingAgentId) {

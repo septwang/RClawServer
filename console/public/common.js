@@ -19,7 +19,7 @@ async function api(path, options = {}) {
   }
 
   if (!res.ok) {
-    const err = new Error((data && data.error) || `请求失败（HTTP ${res.status}）`);
+    const err = new Error((data && (data.message || data.error)) || tr('请求失败（HTTP {status}）', { status: res.status }));
     err.status = res.status;
     err.code = data && data.code;
     err.data = data;
@@ -29,15 +29,11 @@ async function api(path, options = {}) {
 }
 
 /** 页面顶部提示条 */
-let __msgTimer = null;
 function showMsg(text, kind = 'ok') {
   const el = document.getElementById('msg');
   if (!el) return;
-  el.textContent = text;
+  el.textContent = tr(text);
   el.className = `msg show ${kind}`;
-  // 自动消失：错误留久一点（要看清），成功短一点
-  clearTimeout(__msgTimer);
-  __msgTimer = setTimeout(() => { el.className = 'msg'; }, kind === 'err' ? 8000 : 3500);
 }
 
 function hideMsg() {
@@ -76,7 +72,7 @@ async function changeOwnName() {
     return;
   }
   const cur = (me && me.user && me.user.name) || '';
-  const input = window.prompt('请输入你的姓名', cur);
+  const input = await uiPrompt(tr('修改姓名'), cur, tr('请输入你的姓名'));
   if (input === null) return;                  // 取消
   const name = String(input).trim();
   if (!name) { showMsg('请填写姓名', 'err'); return; }
@@ -138,11 +134,12 @@ function openChangePassword(force = false) {
       </div>`;
 
     document.body.appendChild(mask);
+    applyI18n(mask);
 
     const $ = (id) => mask.querySelector('#' + id);
     const msgEl = $('pwdMsg');
     const say = (text, kind) => {
-      msgEl.textContent = text;
+      msgEl.textContent = tr(text);
       msgEl.className = `msg show ${kind}`;
     };
 
@@ -172,7 +169,8 @@ function openChangePassword(force = false) {
           body: { oldPassword, newPassword },
         });
         mask.remove();
-        if (!force) showMsg('密码已修改', 'ok');
+        showMsg('密码已修改，请重新登录', 'ok');
+        setTimeout(() => { location.href = '/login.html'; }, 600);
         resolve();
       } catch (err) {
         say(err.message, 'err');
@@ -193,9 +191,7 @@ function openChangePassword(force = false) {
 
 /** 角色 → 各自首页 */
 const HOME_BY_ROLE = {
-  super_admin: '/admin.html',
-  company_admin: '/company.html',
-  employee: '/employee.html',
+  owner: '/console.html',
 };
 
 function homeFor(role) {
@@ -237,7 +233,7 @@ async function requireSession(expectedRole) {
 }
 
 /* ============================================================
-   RClaw 实例状态 + 重启（超管台 / 公司台共用）
+   RClaw 实例状态 + 重启
    ============================================================
    换完 API Key 需要重启实例才生效，所以把"看状态"和"点重启"放在一起。
    ============================================================ */
@@ -282,6 +278,7 @@ function initInstanceCard(mountId) {
   const mount = document.getElementById(mountId);
   if (!mount) return;
   mount.innerHTML = INSTANCE_CARD_HTML;
+  applyI18n(mount);
   // 三个按钮的 onclick 已写在 HTML 里（doInstanceAction('start'|'stop'|'restart')），
   // 这里不要再绑一遍 —— 之前绑的是已删除的 doRestart，会抛 ReferenceError。
   refreshInstanceStatus();
@@ -302,14 +299,14 @@ async function refreshInstanceStatus() {
   }
 
   document.getElementById('instRclaw').innerHTML = st.rclaw.running
-    ? `${dot(true, '运行中')}　PID ${escapeHtml(st.rclaw.pids.join(', ') || '—')}`
-    : dot(false, '未运行');
+    ? `${dot(true, tr('运行中'))}　PID ${escapeHtml(st.rclaw.pids.join(', ') || '—')}`
+    : dot(false, tr('未运行'));
 
   document.getElementById('instModel').innerHTML =
     `${dot(st.modelServices.embedding, 'embedding')}　${dot(st.modelServices.vision, 'vision')}`;
 
   document.getElementById('instPorts').innerHTML =
-    `${dot(st.ports.tunnel, '隧道 3000')}　${dot(st.ports.http, 'HTTP 3001')}　${dot(st.ports.ws, 'WS 3004')}`;
+    `${dot(st.ports.tunnel, tr('隧道 3000'))}　${dot(st.ports.http, 'HTTP 3001')}　${dot(st.ports.ws, 'WS 3004')}`;
 
   // 仅保留真正会导致重启失败的前置条件。
   // （.rclaw-installed.json / .model-downloaded.json 两个检查已从 start.sh 移除，不再提示）
@@ -332,6 +329,7 @@ async function refreshInstanceStatus() {
     : '';
 
   if (instLogVisible) await refreshInstanceLog();
+  applyI18n(document.getElementById('instanceCard') || document.body);
 }
 
 async function refreshInstanceLog() {
@@ -339,10 +337,10 @@ async function refreshInstanceLog() {
   if (!pre) return;
   try {
     const { log } = await api('/api/instance/restart-log');
-    pre.textContent = log || '（暂无重启日志）';
+    pre.textContent = log || tr('（暂无重启日志）');
     pre.scrollTop = pre.scrollHeight;
   } catch (err) {
-    pre.textContent = '（读取日志失败：' + err.message + '）';
+    pre.textContent = tr('（读取日志失败：{msg}）', { msg: err.message });
   }
 }
 
@@ -360,13 +358,13 @@ const INSTANCE_ACTION_CONFIRM = {
 };
 
 async function doInstanceAction(action) {
-  if (!confirm(INSTANCE_ACTION_CONFIRM[action] || '确定执行该操作？')) return;
+  if (!(await uiConfirm(tr(INSTANCE_ACTION_CONFIRM[action] || '确定执行该操作？')))) return;
 
   const btn = document.getElementById('inst' + action[0].toUpperCase() + action.slice(1) + 'Btn');
   const original = btn ? btn.textContent : '';
   if (btn) {
     btn.disabled = true;
-    btn.textContent = '执行中…';
+    btn.textContent = tr('执行中…');
   }
 
   try {
@@ -392,183 +390,47 @@ async function doInstanceAction(action) {
   }
 }
 
-/* ============================================================
-   CSV 导入 / 模板下载
-   ============================================================
-   为什么在前端解析、逐条调现有接口：
-     · 不新增后端接口 → 权限、校验、留痕全部复用现有那套
-     · 100 行就是 100 个请求，慢一点但结果逐行可见
-   ============================================================ */
-
-/**
- * 读文件并按 UTF-8 / GBK 解码
- *
- * Excel 在 Windows 上另存的 CSV 常是 GBK，直接按 UTF-8 读会乱码。
- */
-async function mpReadCsvFile(file) {
-  const buf = await file.arrayBuffer();
-  let text = new TextDecoder('utf-8').decode(buf);
-  if (text.includes('\uFFFD')) {
-    try {
-      text = new TextDecoder('gbk').decode(buf);
-    } catch {
-      /* 浏览器不支持 gbk 就用 utf-8 的结果 */
-    }
-  }
-  return text.replace(/^\uFEFF/, '');
-}
-
-/**
- * 解析 CSV
- *
- * 支持：双引号包裹、引号内逗号/换行、"" 转义、\r\n。
- * 返回二维数组（含表头行）。
- */
-function mpParseCsv(text) {
-  const rows = [];
-  let row = [];
-  let cell = '';
-  let quoted = false;
-
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-
-    if (quoted) {
-      if (c === '"') {
-        if (text[i + 1] === '"') { cell += '"'; i++; }
-        else quoted = false;
-      } else {
-        cell += c;
-      }
-      continue;
-    }
-
-    if (c === '"') { quoted = true; continue; }
-    if (c === ',') { row.push(cell); cell = ''; continue; }
-    if (c === '\r') continue;
-    if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; continue; }
-    cell += c;
-  }
-  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
-  return rows.filter((r) => r.some((x) => String(x).trim() !== ''));
-}
-
-/** 下载一份 CSV 模板（带 BOM，Excel 打开不乱码） */
-function mpDownloadCsv(filename, rows) {
-  const esc = (v) => {
-    const s = String(v ?? '');
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
-  const csv = '\uFEFF' + rows.map((r) => r.map(esc).join(',')).join('\r\n');
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
-
-/**
- * 通用导入弹窗
- *
- * @param {object} opt
- *   title       标题
- *   template    模板文件内容（二维数组）
- *   templateName 模板文件名
- *   columns     列说明 [{ name, hint }]
- *   onRow       逐行导入的回调 (cells, index) => Promise<void>
- *   summary     导入完成后生成摘要文本 (ok, failed) => string
- */
-function mpImportDialog(opt) {
-  const mask = document.createElement('div');
-  mask.className = 'modal-mask show';
-  mask.innerHTML = `
-    <div class="modal" style="max-width:680px">
-      <h3>${escapeHtml(opt.title)}</h3>
-      <p class="small muted" style="margin:0 0 10px">
-        先下载模板，用 Excel 填好，另存为 <strong>CSV</strong> 再上传。
-      </p>
-      ${opt.hint ? `<div class="alert" style="margin-bottom:10px">${opt.hint}</div>` : ''}
-      <div class="toolbar" style="margin:0">
-        <button class="ghost sm" id="impTpl">下载模板</button>
-        <input type="file" id="impFile" accept=".csv,text/csv" style="flex:1">
-      </div>
-      <div id="impPreview" class="small muted" style="margin-top:10px"></div>
-      <div id="impProgress" style="display:none;margin-top:12px">
-        <div style="height:8px;background:var(--border);border-radius:4px;overflow:hidden">
-          <div id="impBar" style="height:100%;width:0;background:var(--accent);transition:width .12s"></div>
+/** 统一样式的页面内确认/输入弹窗，替代浏览器原生 prompt/confirm。 */
+let _uiDialogSeq = 0;
+function uiDialog({ title = '', message = '', input = false, defaultValue = '', okText = '', cancelText = '' } = {}) {
+  return new Promise((resolve) => {
+    const win = document.createElement('div');
+    win.className = 'modal-mask show';
+    win.style.zIndex = '200';
+    const id = 'uiDialog' + (++_uiDialogSeq);
+    win.innerHTML = `
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="${id}Title" style="max-width:460px">
+        <h3 id="${id}Title">${escapeHtml(title)}</h3>
+        ${message ? `<p class="hint" style="white-space:pre-line">${escapeHtml(message)}</p>` : ''}
+        ${input ? `<div class="field"><input id="${id}Input" type="text" value="${escapeHtml(defaultValue)}" maxlength="50"></div>` : ''}
+        <div class="modal-actions">
+          <button class="ghost" type="button" data-ui-cancel>${escapeHtml(cancelText || tr('取消'))}</button>
+          <button type="button" data-ui-ok>${escapeHtml(okText || tr('确定'))}</button>
         </div>
-        <div id="impCount" class="small muted" style="margin-top:6px"></div>
-      </div>
-      <div class="modal-actions">
-        <button class="ghost" id="impCancel">取消</button>
-        <button id="impGo" disabled>开始导入</button>
-      </div>
-    </div>`;
-  document.body.appendChild(mask);
-
-  let rows = [];
-  const $ = (id) => mask.querySelector('#' + id);
-
-  $('impTpl').onclick = () => mpDownloadCsv(opt.templateName, opt.template);
-  $('impCancel').onclick = () => mask.remove();
-
-  $('impFile').onchange = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      const text = await mpReadCsvFile(file);
-      const all = mpParseCsv(text);
-      rows = all.slice(1); // 第一行是表头
-      const cols = all[0] || [];
-      $('impPreview').innerHTML =
-        `读到 <strong>${rows.length}</strong> 行，${cols.length} 列：` +
-        cols.map((c) => `<code>${escapeHtml(c)}</code>`).join(' ') +
-        (rows.length ? '<br>第一行：' + rows[0].map((c) => escapeHtml(c)).join(' | ') : '');
-      $('impGo').disabled = rows.length === 0;
-    } catch (err) {
-      $('impPreview').innerHTML = `<span style="color:var(--danger)">读取失败：${escapeHtml(err.message)}</span>`;
-    }
-  };
-
-  $('impGo').onclick = async () => {
-    const btn = $('impGo');
-    btn.disabled = true;
-    btn.textContent = '导入中…';
-
-    const progress = $('impProgress');
-    const bar = $('impBar');
-    const count = $('impCount');
-    progress.style.display = 'block';
-    $('impCancel').disabled = true;   // 导入中不让关
-
-    let ok = 0;
-    const failed = [];
-    const okRows = [];
-    for (let i = 0; i < rows.length; i++) {
-      try {
-        okRows.push(await opt.onRow(rows[i], i));
-        ok++;
-      } catch (err) {
-        failed.push({ row: i + 2, name: rows[i][0], error: err.message });
-      }
-      // 每行都刷：100 行也就 100 次，肉眼看到的是连续进度
-      const done = i + 1;
-      bar.style.width = Math.round((done / rows.length) * 100) + '%';
-      count.textContent = `${done}/${rows.length}　成功 ${ok}　失败 ${failed.length}`;
-    }
-
-    $('impPreview').innerHTML = `
-      <div class="alert ${failed.length ? 'danger' : 'ok'}">
-        成功 <strong>${ok}</strong> 行${failed.length ? `，失败 <strong>${failed.length}</strong> 行` : ''}
-      </div>
-      ${failed.length ? `<table style="margin-top:10px"><thead><tr><th>行</th><th>名称</th><th>原因</th></tr></thead>
-        <tbody>${failed.map((f) => `<tr><td>${f.row}</td><td>${escapeHtml(f.name || '')}</td><td class="small">${escapeHtml(f.error)}</td></tr>`).join('')}</tbody></table>` : ''}`;
-    btn.textContent = '完成';
-    btn.onclick = () => mask.remove();
-    $('impCancel').disabled = false;
-    if (opt.onDone) opt.onDone(okRows, failed);
-  };
+      </div>`;
+    document.body.appendChild(win);
+    const inputEl = win.querySelector('input');
+    const okBtn = win.querySelector('[data-ui-ok]');
+    const done = (value) => {
+      document.removeEventListener('keydown', onKey);
+      win.remove();
+      resolve(value);
+    };
+    const ok = () => done(input ? inputEl.value.trim() : true);
+    const cancel = () => done(input ? null : false);
+    const onKey = (e) => {
+      if (e.key === 'Escape') cancel();
+      if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); ok(); }
+    };
+    okBtn.addEventListener('click', ok);
+    win.querySelector('[data-ui-cancel]').addEventListener('click', cancel);
+    document.addEventListener('keydown', onKey);
+    setTimeout(() => { if (inputEl) { inputEl.focus(); inputEl.select(); } else okBtn.focus(); }, 30);
+  });
+}
+async function uiPrompt(title, defaultValue = '', message = '') {
+  return await uiDialog({ title, message, input: true, defaultValue });
+}
+async function uiConfirm(message, title = '') {
+  return await uiDialog({ title: title || tr('请确认'), message });
 }

@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RClaw 个人版中台</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">RClaw 个人版中台</div>
+  <div class="who">
+    <span id="whoami">—</span>
+    <button class="ghost sm" id="langSwitch" onclick="switchLang()">English</button>
+    <button class="ghost sm" onclick="changeOwnName()">修改姓名</button>
+    <button class="ghost sm" onclick="openChangePassword(false)">修改密码</button>
+    <button class="ghost sm" onclick="logout()">退出</button>
+  </div>
+</div>
+
+<div class="wrap">
+  <div id="msg" class="msg"></div>
+
+  <!-- ================= 账号管理 ================= -->
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap">
+      <div>
+        <h2>账号管理</h2>
+        <p class="hint" style="margin-bottom:0">
+          管理本实例的 App 账号：可停用、恢复或永久删除。主账号不能停用或删除；删除账号时名下 Agent 会一并归档。
+        </p>
+      </div>
+      <button onclick="openInviteCreate()">+ 生成邀请码</button>
+    </div>
+  </div>
+
+  <div class="card" style="padding:0;overflow:hidden">
+    <table>
+      <thead>
+        <tr>
+          <th>账号</th>
+          <th style="width:90px">状态</th>
+          <th>最近登录</th>
+          <th style="width:250px;text-align:right">操作</th>
+        </tr>
+      </thead>
+      <tbody id="empRows"><tr><td colspan="4" class="empty">加载中…</td></tr></tbody>
+    </table>
+  </div>
+
+  <!-- ================= API Key ================= -->
+  <div class="card" id="apiKeyCard">
+    <h2>百炼 API Key</h2>
+    <p class="hint">
+      RClaw 调用阿里云百炼（embedding / vision）用的 Key。
+      它保存在实例的 <code id="envPath">.env</code> 里，本中台不另存副本 ——
+      下面显示的就是读该文件得到的当前值。
+      <strong>更换后需要重启 RClaw 实例才会生效。</strong>
+    </p>
+
+    <dl class="kv" style="margin-bottom:18px">
+      <dt>当前 Key</dt>
+      <dd id="apiKeyMasked">—</dd>
+    </dl>
+
+    <div class="field">
+      <label for="newApiKey">填入新的 API Key（sk- 开头）</label>
+      <input id="newApiKey" type="text" placeholder="sk-xxxxxxxxxxxxxxxxxxxxxxxx" autocomplete="off">
+    </div>
+    <button id="saveKeyBtn" onclick="saveApiKey()">保存并写入 .env</button>
+  </div>
+
+  <!-- ================= 实例状态 ================= -->
+  <div class="card" id="instanceCard"></div>
+
+  <!-- ================= 阿里云账户 ================= -->
+  <div class="card">
+    <h2>阿里云账户</h2>
+    <p class="hint">
+      点击下方按钮会打开阿里云官网对应页面，请在其中<strong>自行登录</strong>后查看余额 / 充值。
+      本中台不接触、也不存储你的阿里云账号凭据。
+    </p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <button class="ghost" onclick="openLink('balance')">查看余额</button>
+      <button onclick="openLink('recharge')">去充值</button>
+    </div>
+  </div>
+
+  <!-- ================= 注册邀请码 ================= -->
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap">
+      <div>
+        <h2>注册邀请码</h2>
+        <p class="hint" style="margin-bottom:0">App 新账号必须凭邀请码注册。一次性使用，24 小时后过期。</p>
+      </div>
+      <button onclick="openInviteCreate()">+ 生成邀请码</button>
+    </div>
+    <table style="margin-top:16px">
+      <thead><tr><th>备注</th><th>状态</th><th>创建时间</th><th>过期时间</th><th style="width:90px;text-align:right">操作</th></tr></thead>
+      <tbody id="inviteRows"><tr><td colspan="5" class="empty">加载中…</td></tr></tbody>
+    </table>
+  </div>
+
+  <!-- ================= 操作记录 ================= -->
+  <div class="card">
+    <h2>操作记录</h2>
+    <p class="hint">登录、换 Key 等操作留痕。</p>
+    <div style="max-height:300px;overflow:auto">
+      <table>
+        <thead><tr><th style="width:160px">时间</th><th>操作者</th><th>动作</th></tr></thead>
+        <tbody id="logRows"><tr><td colspan="3" class="empty">加载中…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- 生成注册邀请码 -->
+<div class="modal-mask" id="empCreateMask">
+  <div class="modal">
+    <h3>生成注册邀请码</h3>
+    <p class="hint">一次性使用，24 小时内有效。用户在 App 注册页填写此邀请码来创建账号。</p>
+    <div class="field">
+      <label>备注（可选）</label>
+      <input id="inviteNote" placeholder="例如：给某某" autocomplete="off" maxlength="100">
+    </div>
+    <div class="modal-actions">
+      <button class="ghost" onclick="closeModal('empCreateMask')">取消</button>
+      <button id="empCreateBtn" onclick="doCreateInvite()">生成邀请码</button>
+    </div>
+  </div>
+</div>
+
+<!-- 密码回显 -->
+<div class="modal-mask" id="pwdShowMask">
+  <div class="modal">
+    <h3 id="pwdShowTitle">账号已创建</h3>
+    <p class="hint">邀请码只显示这一次，请立即复制并发给对方。</p>
+    <div class="field">
+      <label>说明</label>
+      <input id="pwdShowEmail" readonly>
+    </div>
+    <div class="field">
+      <label>邀请码</label>
+      <input id="pwdShowValue" readonly onclick="this.select()">
+    </div>
+    <div class="modal-actions">
+      <button class="ghost" onclick="closeModal('pwdShowMask')">关闭</button>
+      <button onclick="copyPwdShow()">复制邀请码</button>
+    </div>
+  </div>
+</div>
+
+<script src="/common.js"></script>
+<script src="/i18n.js"></script>
+<script>
+let links = null;
+let empPwdTarget = null;
+
+function openModal(id) { document.getElementById(id).classList.add('show'); }
+function closeModal(id) { document.getElementById(id).classList.remove('show'); }
+
+(async function () {
+  const user = await requireSession('owner');
+  if (!user) return;
+  document.getElementById('whoami').textContent = (user.name ? user.name + ' · ' : '') + user.email;
+  await loadSummary();
+  await loadEmployees();
+  await loadInvites();
+  await loadLogs();
+  initInstanceCard('instanceCard');
+})();
+
+/* ---------- 汇总 ---------- */
+async function loadSummary() {
+  try {
+    const s = await api('/api/console/summary');
+    document.getElementById('envPath').textContent = s.paths.instanceEnv;
+    document.getElementById('apiKeyMasked').textContent =
+      s.apiKey.configured ? s.apiKey.masked : tr('未配置');
+    // 本地模型版不需要 API Key：整块藏掉
+    if (s.localModels) {
+      const c = document.getElementById('apiKeyCard');
+      if (c) c.style.display = 'none';
+    }
+  } catch (err) {
+    showMsg(err.message, 'err');
+  }
+}
+
+/* ---------- 换 API Key ---------- */
+async function saveApiKey() {
+  const input = document.getElementById('newApiKey');
+  const key = input.value.trim();
+  if (!key) { showMsg('请填写新的 API Key', 'err'); return; }
+  if (!key.startsWith('sk-')) { showMsg('百炼 API Key 应以 sk- 开头', 'err'); return; }
+
+  const btn = document.getElementById('saveKeyBtn');
+  btn.disabled = true;
+  btn.textContent = tr('写入中…');
+  try {
+    const res = await api('/api/console/api-key', { method: 'PUT', body: { apiKey: key } });
+    input.value = '';
+    showMsg(res.message, res.restartRequired ? 'warn' : 'ok');
+    await loadSummary();
+    await loadLogs();
+  } catch (err) {
+    showMsg(err.message, 'err');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = tr('保存并写入 .env');
+  }
+}
+
+/* ---------- 阿里云链接 ---------- */
+async function openLink(kind) {
+  try {
+    if (!links) links = await api('/api/console/links');
+    const url = kind === 'recharge' ? links.rechargeUrl : links.balanceUrl;
+    window.open(url, '_blank', 'noopener');
+    showMsg(links.note, 'warn');
+  } catch (err) {
+    showMsg(err.message, 'err');
+  }
+}
+
+/* ---------- 账号 ---------- */
+async function loadEmployees() {
+  const tbody = document.getElementById('empRows');
+  try {
+    const { accounts } = await api('/api/console/accounts');
+    if (!accounts.length) {
+      tbody.innerHTML = '<tr><td colspan="4" class="empty">还没有账号，点右上角「生成邀请码」开始</td></tr>';
+      applyI18n(tbody);
+      return;
+    }
+    tbody.innerHTML = accounts.map((e) => `
+      <tr>
+        <td>
+          <div style="font-weight:500">${escapeHtml(e.name || e.email)}</div>
+          ${e.name ? `<div style="color:var(--text-dim);font-size:12px">${escapeHtml(e.email)}</div>` : ''}
+        </td>
+        <td><span class="tag ${e.status === 'active' ? 'ok' : 'danger'}">${e.status === 'active' ? '已启用' : '已停用'}</span></td>
+        <td style="color:var(--text-dim);font-size:12.5px">${e.last_login_at ? fmtTime(e.last_login_at) : '从未登录'}</td>
+        <td class="actions">
+          <button class="ghost sm" onclick="renameEmp('${e.id}', '${escapeHtml(e.email)}')">修改姓名</button>
+          <button class="ghost sm" onclick="toggleEmp('${e.id}', '${e.status}')">${e.status === 'active' ? '停用' : '启用'}</button>
+          <button class="ghost sm" onclick="deleteEmp('${e.id}', '${escapeHtml(e.email)}')">删除</button>
+        </td>
+      </tr>`).join('');
+    applyI18n(tbody);
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="4" class="empty">${escapeHtml(err.message)}</td></tr>`;
+    applyI18n(tbody);
+  }
+}
+
+function openInviteCreate() {
+  document.getElementById('inviteNote').value = '';
+  openModal('empCreateMask');
+  setTimeout(() => document.getElementById('inviteNote').focus(), 50);
+}
+
+async function doCreateInvite() {
+  const btn = document.getElementById('empCreateBtn');
+  btn.disabled = true;
+  try {
+    const res = await api('/api/console/invites', {
+      method: 'POST',
+      body: { note: document.getElementById('inviteNote').value.trim() || undefined },
+    });
+    closeModal('empCreateMask');
+    showInvite(res.invite.code, res.invite.expiresAt);
+    await loadInvites();
+    await loadLogs();
+  } catch (err) { showMsg(err.message, 'err'); }
+  finally { btn.disabled = false; }
+}
+
+async function loadInvites() {
+  const tbody = document.getElementById('inviteRows');
+  try {
+    const { invites } = await api('/api/console/invites');
+    if (!invites.length) { tbody.innerHTML = '<tr><td colspan="5" class="empty">还没有邀请码，点「生成邀请码」开始</td></tr>'; applyI18n(tbody); return; }
+    const label = { pending: '待使用', used: '已使用', revoked: '已撤销', expired: '已过期' };
+    tbody.innerHTML = invites.map((i) => `
+      <tr>
+        <td>${escapeHtml(i.note || '—')}</td>
+        <td><span class="tag ${i.status === 'pending' ? 'ok' : ''}">${label[i.status] || i.status}</span></td>
+        <td style="color:var(--text-dim);font-size:12.5px">${fmtTime(i.created_at)}</td>
+        <td style="color:var(--text-dim);font-size:12.5px">${fmtTime(i.expires_at)}</td>
+        <td class="actions">${i.status === 'pending' ? `<button class="ghost sm" onclick="revokeInvite('${i.id}')">撤销</button>` : ''}</td>
+      </tr>`).join('');
+    applyI18n(tbody);
+  } catch (err) { tbody.innerHTML = `<tr><td colspan="5" class="empty">${escapeHtml(err.message)}</td></tr>`; applyI18n(tbody); }
+}
+
+async function revokeInvite(id) {
+  if (!(await uiConfirm(tr('确定撤销这个邀请码？撤销后该码立即不能用于注册。')))) return;
+  try {
+    await api(`/api/console/invites/${id}/revoke`, { method: 'POST' });
+    showMsg('邀请码已撤销', 'ok');
+    await loadInvites(); await loadLogs();
+  } catch (err) { showMsg(err.message, 'err'); }
+}
+
+function showInvite(code, expiresAt) {
+  document.getElementById('pwdShowTitle').textContent = tr('注册邀请码已生成');
+  document.getElementById('pwdShowEmail').value = tf('一次性使用，过期时间：{time}', { time: fmtTime(expiresAt) });
+  document.getElementById('pwdShowValue').value = code;
+  openModal('pwdShowMask');
+}
+
+/* 修改账号姓名 */
+async function renameEmp(id, email) {
+  const input = await uiPrompt(tr('修改姓名'), '', tf('为 {email} 输入新的姓名', { email }));
+  if (input === null) return;
+  const name = String(input).trim();
+  if (!name) { showMsg('请填写账号姓名', 'err'); return; }
+  if (name.length > 50) { showMsg('姓名不能超过 50 个字符', 'err'); return; }
+  try {
+    await api(`/api/console/accounts/${id}`, { method: 'PATCH', body: { name } });
+    showMsg('账号姓名已修改', 'ok');
+    await loadEmployees();
+    await loadLogs();
+  } catch (err) {
+    showMsg(err.message, 'err');
+  }
+}
+
+
+async function toggleEmp(id, current) {
+  const next = current === 'active' ? 'disabled' : 'active';
+  try {
+    await api(`/api/console/accounts/${id}`, { method: 'PATCH', body: { status: next } });
+    showMsg(next === 'active' ? '已启用' : '已停用（该账号当前会话也会立即失效）', 'ok');
+    await loadEmployees();
+    await loadLogs();
+  } catch (err) {
+    showMsg(err.message, 'err');
+  }
+}
+
+async function deleteEmp(id, email) {
+  if (!(await uiConfirm(tf('确定删除账号 {email}？名下 Agent 将一并归档，账号不可恢复。', { email })))) return;
+  try {
+    const res = await api(`/api/console/accounts/${id}`, { method: 'DELETE' });
+    showMsg(res.archivedAgents?.length ? tf('已删除账号，已归档 {n} 个 Agent', { n: res.archivedAgents.length }) : '已删除账号', 'ok');
+    await loadEmployees();
+    await loadLogs();
+  } catch (err) {
+    showMsg(err.message, 'err');
+  }
+}
+
+/* ---------- 密码回显 ---------- */
+function showPwd(title, email, password) {
+  document.getElementById('pwdShowTitle').textContent = title;
+  document.getElementById('pwdShowEmail').value = email;
+  document.getElementById('pwdShowValue').value = password;
+  openModal('pwdShowMask');
+}
+
+function copyPwdShow() {
+  const el = document.getElementById('pwdShowValue');
+  el.select();
+  document.execCommand('copy');
+  showMsg('已复制到剪贴板', 'ok');
+}
+
+/* ---------- 日志 ---------- */
+async function loadLogs() {
+  const tbody = document.getElementById('logRows');
+  try {
+    const { logs } = await api('/api/console/audit-logs?limit=100');
+    if (!logs.length) { tbody.innerHTML = '<tr><td colspan="3" class="empty">暂无记录</td></tr>'; applyI18n(tbody); return; }
+    tbody.innerHTML = logs.map((l) => `
+      <tr>
+        <td class="mono" style="font-size:12px">${fmtTime(l.created_at)}</td>
+        <td>${escapeHtml(l.user_email || '—')}</td>
+        <td><span class="tag">${escapeHtml(l.action)}</span></td>
+      </tr>`).join('');
+    applyI18n(tbody);
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="3" class="empty">${escapeHtml(err.message)}</td></tr>`;
+    applyI18n(tbody);
+  }
+}
+</script>
+</body>
+</html>

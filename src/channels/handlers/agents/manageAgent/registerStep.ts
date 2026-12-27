@@ -127,7 +127,6 @@ import fs from 'fs';
 import path from 'path';
 import Database from 'better-sqlite3';
 import { isValidGroupFolder } from '../../../../group-folder.js';
-import { linkAgentToConsoleSafe } from '../../../internalUtils/marketConsoleLink.js';
 import { registerGroup } from '../../../../index.js';
 import type { RegisteredGroup } from '../../../../types.js';
 import { logger } from '../../../../logger.js';
@@ -362,9 +361,6 @@ MODEL_MAX_TOKENS=${maxTokens}
         regDb.close();
 
         logger.info({ userId, jid, name, isMain }, 'register-step init completed');
-
-        // 自动接上菜场中台：拿一个令牌写进 .env（失败不影响创建）
-        await linkAgentToConsoleSafe(userId, jid, name);
 
         // ★ 后端只发【码】，文案由 SDK 按码渲染（SystemText.ts 的 awaken.*）★
         //   三个 phase：AWAKEN_INIT / AWAKEN_INIT_TABLES / AWAKEN_FINALIZE

@@ -1,27 +1,28 @@
-# RClawServer 编译与部署指南
+# RClaw Personal Cloud Edition — Full Build & Deployment Guide
 
-[← 返回 README](../README.md)
+[← README](../README.md) · [简体中文](DEPLOYMENT.zh-CN.md)
 
-- 当前版本：v2.1.0
-- 适用分支：`main`（Linux）、`macOS`
+- Version: v2.1.0
+- For: RClaw Personal, cloud-model edition (`RClaw-saas-linux` / `RClaw-saas-mac`)
+- Not for the Local Model Edition: this edition uses Alibaba Cloud Bailian for embedding / vision and needs no local model or GPU.
 
-> 本文以 Linux 主分支为准；`setup-service.sh` / `setup-proxy.sh` 是 Linux（systemd / nginx）脚本。
-> macOS 分支的代码结构相同，但服务管理方式不同。
+> Commands below use Linux (systemd). The macOS build steps are the same; macOS has no systemd: run `./start.sh` for the main service and `cd console && npm start` for the console.
 
-## 环境要求
+## 0. Requirements
 
-- Linux（Ubuntu / Debian 已安装 `apt`）
-- Node.js >= 20、npm、Git
-- Python 3（带 venv / pip）
-- Docker（`installer.sh` 可以安装，或使用系统已有的 Docker）
-- 能访问阿里云百炼 API
-- 需要 HTTPS 时：两个域名都已解析到服务器，并开放 80 / 443
+> **Recommended:** run `./installer.sh --lang en` once. It performs the build, runtime setup, API-key prompt, domain prompt, service start and bootstrap-invite printout described below. Use the manual steps below for custom setups or troubleshooting.
 
-## 一、先编译
+- Node.js >= 20, npm, Git — the installer auto-downloads Node.js 22 LTS when missing
+- Python 3 (venv / pip) — the installer installs Python 3 when missing on Linux and offers the official Python pkg on macOS
+- Docker (Linux) or Apple Container (macOS; handled by `installer.sh`)
+- An Alibaba Cloud Bailian API key: <https://bailian.console.aliyun.com/> → API-KEY management
+- For HTTPS: two domains pointing to the server, ports 80 / 443 open
 
-### 1. Node / TypeScript（4 处）
+## 1. Build
 
-在项目根目录执行：
+### 1.1 Node / TypeScript (4 places)
+
+From the repository root:
 
 ```bash
 npm install
@@ -32,16 +33,16 @@ npm run build
 (cd browser-mcp-server/playwright-mcp-main && npm install && npm run build)
 ```
 
-产物：
+Outputs:
 
-- `dist/index.js`：RClaw 主程序
-- `console/dist/server.js`：数据中台
-- `container/agent-runner/dist/`：Agent 容器内运行时
-- `browser-mcp-server/playwright-mcp-main/`：浏览器 MCP
+- `dist/index.js` — RClaw main service
+- `console/dist/server.js` — personal console
+- `container/agent-runner/dist/` — runtime inside the agent container
+- `browser-mcp-server/playwright-mcp-main/` — browser MCP
 
-### 2. Python 服务（2 处，必须编译）
+### 1.2 Python services (2 places)
 
-`ModelIPCService`（模型服务，embedding / vision）：
+`ModelIPCService` (embedding / vision):
 
 ```bash
 cd ModelIPCService
@@ -53,7 +54,7 @@ deactivate
 cd ..
 ```
 
-`BrowserIpcMcpService`（浏览器 MCP 桥接服务）：
+`BrowserIpcMcpService` (browser MCP bridge):
 
 ```bash
 cd BrowserIpcMcpService
@@ -65,30 +66,26 @@ deactivate
 cd ..
 ```
 
-两个构建脚本会调用 PyInstaller。确认产物存在：
+Outputs:
 
 - `dist/model-ipc-service/model-ipc-service`
 - `dist/browser-mcp-service/browser-mcp-service`
 
-如果系统没有 venv：
+If venv is missing on Ubuntu / Debian: `sudo apt install python3-venv`.
 
-```bash
-sudo apt install python3-venv
-```
+### 1.3 Generate the vector template
 
-### 3. 生成向量模板库
-
-必须先在项目根目录 `.env` 里准备 `DASHSCOPE_API_KEY`（可直接填，或启动中台后在页面填写）。
+**Set `DASHSCOPE_API_KEY` in the repo-root `.env` first** (see below), then:
 
 ```bash
 ModelIPCService/.venv/bin/python lancedb_template/initLanceDB.py
 ```
 
-生成目录：`lancedb_template/memory.lance/`。**不能省略**，否则新 Agent 的向量库模板会缺失。
+This creates `lancedb_template/memory.lance/`. Do not skip it — new agents need this vector template.
 
-### 4. 构建 Agent 容器镜像
+### 1.4 Build the agent container image
 
-需要 Docker：
+Docker is required:
 
 ```bash
 cd container
@@ -97,118 +94,127 @@ docker save -o rclaw-agent.tar rclaw-agent:latest
 cd ..
 ```
 
-产物：`container/rclaw-agent.tar`。`installer.sh` 会自动加载它。
+This leaves the `rclaw-agent:latest` image in the local runtime. **The image is not prebuilt in the repository**; the one-click installer runs this build for you.
 
-## 二、配置与安装
+## 2. Configuration
 
-### 1. 准备配置文件
-
-根目录（RClaw 实例配置）：
+### 2.1 Root `.env` (the RClaw instance)
 
 ```bash
 cp .env.example .env
 ```
 
-`DASHSCOPE_API_KEY` 可以先留空，稍后在「中台 → 百炼 API Key」里填写；也可以在这里先填好。
+- Set `DASHSCOPE_API_KEY=sk-...` for Alibaba Cloud Bailian embedding / vision
+- Optional model settings are documented inside `.env.example`
+- You can change the key later at **Console → Bailian API Key** and restart the main service. For `lancedb_template` generation, set it first.
 
-中台配置：
-
-
-```bash
-cd console
-cp .env.example .env
-# 编辑 console/.env，至少修改：
-#   SUPERADMIN_EMAIL
-#   SUPERADMIN_PASSWORD   （至少 8 位）
-#   COMPANY_NAME
-# JWT_SECRET 留空即可，首次启动会自动生成
-cd ..
-```
-
-中台自己的配置是 `console/.env`。它管理的 RClaw 实例配置是项目根目录的 `.env`。两者不是同一个文件。
-
-### 2. 安装容器运行时并加载镜像
+### 2.2 `console/.env` (the console)
 
 ```bash
-./installer.sh
+cp console/.env.example console/.env
 ```
 
-它会：
+This personal edition has **no** `SUPERADMIN_EMAIL`, `SUPERADMIN_PASSWORD` or `COMPANY_NAME`. Leave `JWT_SECRET` blank: it is generated automatically on first start and written back with mode 600.
 
-- 安装 Docker（如果没有）
-- 配置 `docker` 用户组
-- 加载 `container/rclaw-agent.tar` 镜像
-- 写入 `.rclaw-installed.json`
+These are two different files: root `.env` configures the RClaw instance; `console/.env` configures the console's port, session secret, TLS, etc.
 
-执行后如提示需要重新登录，退出并重新登录终端后再继续。
+## 3. Runtime installer (handled by the one-click installer)
 
-### 3. 配置开机自启（Linux / systemd）
+The one-click `./installer.sh` calls `./installer-runtime.sh` to install/check Docker (Linux) or Apple Container (macOS), configure the docker user group, and load the offline runtime assets. You can also run that helper directly:
 
 ```bash
-sudo ./setup-service.sh
+./installer-runtime.sh --lang en
 ```
 
-默认行为：
+After the Agent image is built (section 1.4), the runtime already has it; no separate `docker save` / `docker load` is required.
 
-- **中台 `rclaw-console.service`：立即启动，并设置开机自启**
-- **主程序 `rclaw.service`：只设置开机自启，暂不启动**
+## 4. Start
 
-想连主程序一起启动，可以先配好根目录 `.env`，再：
+### Linux (systemd)
 
 ```bash
 sudo ./setup-service.sh --start-main
 ```
 
-其他用法：
+Default behavior:
+
+- `rclaw-console.service`: starts immediately and enabled at boot
+- `rclaw.service`: enabled at boot; `--start-main` also starts it now
+
+Other options:
 
 ```bash
-sudo ./setup-service.sh --no-console    # 只配主程序
-sudo ./setup-service.sh --no-start      # 只写 unit，不启动
-sudo ./setup-service.sh --uninstall     # 停用并删除 unit
+sudo ./setup-service.sh               # start console only; main enabled but not started
+sudo systemctl start rclaw            # start main later
+sudo ./setup-service.sh --no-console  # configure main only
+sudo ./setup-service.sh --no-start    # write units only, do not start
+sudo ./setup-service.sh --uninstall   # disable and remove units
 ```
 
-### 4. 登录中台并填写阿里云 API Key
+### macOS
 
-浏览器打开：
-
-```text
-http://<服务器地址>:8443
-```
-
-- 本机调试：`http://127.0.0.1:8443`
-- 远程访问需要临时开放安全组 / 防火墙的 8443 端口
-- 使用 `console/.env` 里的超管邮箱和密码登录
-- 进入「百炼 API Key」区域，填入阿里云百炼 API Key（`sk-` 开头）
-- 保存后，API Key 会写入项目根目录 `.env` 的 `DASHSCOPE_API_KEY`
-
-到阿里云百炼控制台获取 Key：<https://bailian.console.aliyun.com/>
-
-填写后即可启动主程序。任选一种：
+macOS has no systemd. From the repo root:
 
 ```bash
-# 中台「实例状态」里点「重启实例」
-# 或手动：
-sudo systemctl start rclaw
-# 没有 systemd 时：
 ./start.sh
+# in another terminal:
+cd console && npm start
 ```
 
-`start.sh` 会用这个 Key 调一次百炼接口验证；完全离线时才能显式跳过：
+## 5. First registration: the bootstrap invite code (important)
+
+**App sign-up requires an invite code.** The first account on a fresh instance uses the bootstrap invite:
 
 ```bash
-START_SKIP_KEY_CHECK=1 ./start.sh
+cat store/initial-admin-invite.txt
 ```
 
-### 5. 不用 systemd 时
+- Default path: `<repo-root>/store/initial-admin-invite.txt`
+- If `STORE_DIR` is set, look in that directory
+- File mode is 0600; use `sudo` if the deployment user cannot read it
+- Created only when the main service starts for the first time with zero users in `local-users.db`
+- Single-use, **valid for 72 hours**, never written to logs
 
-```bash
-./start.sh    # 启动 RClaw 主程序
-./stop.sh     # 停止
-```
+Then:
 
-## 三、HTTPS（可选）
+1. Open the RClaw Connector sign-up page
+2. Enter email, password, name and the **invite code** from the file
+3. Submit
+4. The first account becomes the instance main account (`is_instance_admin = 1`)
+5. The invite is consumed and `initial-admin-invite.txt` is deleted
+6. Open `http://<server>:8443/` (or your HTTPS URL) and sign in with the same email / password
 
-如果要用 HTTPS，执行另一个脚本：
+**Important details**
+
+- There is no default admin password; the console has no independent sign-up or account creation form. Only this main account can sign in to the console.
+- Existing (upgraded) instances with users do not get a bootstrap invite; continue using the existing main account (the account that owns the main Agent).
+- File missing? Confirm the main service was started, the database was empty, and no `is_instance_admin` account exists yet.
+- If the bootstrap code expired and there are still no users: delete `store/initial-admin-invite.txt` and restart the main service; a new code is generated.
+- Never share or commit the bootstrap invite code.
+
+## 6. Sign in to the console and invite more users
+
+- URL: `http://<server>:8443/` (root redirects to the login page; after login you land on `/console.html`)
+- Account: the main account registered above
+- Other App accounts cannot sign in to the console (the backend checks `is_instance_admin`)
+
+The console can:
+
+- Manage accounts: list, disable / restore, rename, permanently delete
+- Issue invite codes: generate (**single-use, 24 hours, shown only once**), list, revoke
+- View / replace `DASHSCOPE_API_KEY`, view instance status and start / stop / restart it
+- View operation audit logs
+
+Invite flow: the main account clicks **Generate invite code** → sends the code to the other person → they paste it into the App sign-up page.
+
+Account deletion notes:
+
+- The main account can never be disabled or deleted
+- For a non-main account with registered Agents: `viewer` does not block; the system calls the existing `POST /api/agents/delete` logic to archive each Agent. `owner / manager / editor` blocks with `ACCOUNT_HAS_PROJECT_AGENTS`
+- Archived to `<repo-root>/deletedAgentInfor/{jid}`; the account is deleted only after all archived successfully
+- **Disabling an account does not stop its Agent containers or scheduled tasks**
+
+## 7. HTTPS (optional)
 
 ```bash
 sudo ./setup-proxy.sh \
@@ -217,27 +223,13 @@ sudo ./setup-proxy.sh \
   --email you@example.com
 ```
 
-也可以直接 `sudo ./setup-proxy.sh` 进入交互模式。
+Prerequisites: both domains resolve to the server, ports 80 / 443 open; default ports are 3000 / 8443 (use `--main-port` / `--console-port` if changed).
 
-脚本会：
+The helper installs nginx / certbot, obtains Let's Encrypt certificates, redirects 80 → 443 and proxies to local ports 3000 / 8443.
 
-- 安装 / 检查 nginx 和 certbot
-- 申请 Let's Encrypt 证书
-- 配置 80 → 443 跳转
-- 为两个域名反向代理到本机 3000（主程序）和 8443（中台）
-- 安装自动续期
+You can also set `TLS_CERT` / `TLS_KEY` in `console/.env`, or put the console behind Caddy / nginx. Only expose 80 / 443 publicly.
 
-前置条件：
-
-- 两个域名都已经解析到这台服务器
-- 防火墙 / 安全组开放 80、443
-- 默认端口为 3000 和 8443；如改过，用 `--main-port` / `--console-port` 指定
-
-建议只对公网开放 80 / 443，不要直接开放 3000 / 8443。
-
-另外，也可以在 `console/.env` 配 `TLS_CERT` / `TLS_KEY` 让中台自己起 HTTPS；或者放在 Caddy / nginx 后面。
-
-## 四、常用运维命令
+## 8. Common operations
 
 ```bash
 sudo systemctl status rclaw
@@ -248,11 +240,37 @@ journalctl -u rclaw -f
 journalctl -u rclaw-console -f
 ```
 
-更新代码后，按修改范围重新执行「一、先编译」中对应步骤，再重启对应服务。
+After code changes:
 
-## 注意事项
+```bash
+git pull --ff-only
+# Re-run the relevant build: npm install / npm run build / Python builds...
+sudo systemctl restart rclaw         # if the main service changed
+sudo systemctl restart rclaw-console # if the console changed
+```
 
-- `.env`、`console/.env`、`data/`、`store/`、`groups/` 等运行时数据不要提交到 Git
-- 默认端口：主程序 `3000`，中台 `8443`
-- 所有模型调用（embedding / vision）都走阿里云百炼，依赖项目根目录 `.env` 的 `DASHSCOPE_API_KEY`
-- 更多设计规范见 `DAOS_Specification_v1.0.md` 与 `DAOS规范_v1.0_Digital_Self_Operating_System_Specification.md`
+## 9. Data, backup and upgrade
+
+- Runtime data: `store/` (contains `local-users.db` and message DBs), `groups/`, `data/`, `logs/`
+- Config: root `.env`, `console/.env`
+- Console audit: `console/store/console.db` (personal edition keeps only `audit_logs`)
+- Agent archive: `deletedAgentInfor/`
+- `store/initial-admin-invite.txt` exists only during first initialization and is deleted after sign-up
+
+Do not commit `.env`, `console/.env`, `store/`, `data/`, `groups/`, `keys/`, `node_modules/` or `dist/`. Back the data up before upgrading. Do not delete an existing `local-users.db` during upgrade — that would re-enter empty-instance initialization.
+
+## 10. Troubleshooting
+
+| Symptom | Fix |
+| --- | --- |
+| Sign-up returns `AUTH_INVITE_REQUIRED`, or the button is disabled | Registration requires an invite code; read `store/initial-admin-invite.txt` on a fresh instance |
+| Cannot find the bootstrap invite file | Make sure the main service has started; DB must be empty and no `is_instance_admin` exists; if `STORE_DIR` is custom, look there |
+| Invite expired | Create a new one in the console; for a fresh instance delete the expired file and restart main |
+| Console login 403 “只有拥有主 Agent 的主账号可以登录中台” | Use the first-registered main account (`is_instance_admin=1`); other App accounts cannot enter the console |
+| Account list not visible in console | Run `npm run build` and restart `rclaw-console`; force-refresh the browser; sign in as the main account |
+| Account deletion returns `ACCOUNT_HAS_PROJECT_AGENTS` | An Agent under that account is a project owner/manager/editor; leave or transfer the project first |
+| API key change has no effect | Restart the main service: `sudo systemctl restart rclaw` |
+| Startup fails: `找不到 dist/index.js` | Run `npm run build` in the repo root first |
+| Login says password changed / old token invalid | Expected after a password change: old access / refresh tokens are revoked; sign in again |
+
+See the [console documentation](../console/README.md) for APIs and permissions.

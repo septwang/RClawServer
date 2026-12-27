@@ -34,7 +34,9 @@ import net from 'net';
 import { execFile } from 'child_process';
 import { spawn } from 'child_process';
 
+import jwt from 'jsonwebtoken';
 import { config } from './config.js';
+import { getInstanceEnvValue } from './instanceEnv.js';
 
 const ROOT = config.paths.projectRoot;
 
@@ -368,4 +370,75 @@ export function isSafeLogPath(p: string): boolean {
     resolved.startsWith(logDir + path.sep) &&
     /console-restart-[\d]+\.log$/.test(resolved)
   );
+}
+
+
+// ============================================================================
+// 账号状态实时失效：通知主程序立即踢掉该账号的在线 WebSocket 会话
+// ============================================================================
+
+/**
+ * 中台（独立进程）完成停用/删号/改密后调用。
+ * 走主程序 127.0.0.1 的内部接口，用主程序 JWT_SECRET 签一个只允许
+ * scope=session_revoke 的 1 分钟 token；主程序收到后从内存映射里直接踢人。
+ * 这是事件回调，不是轮询。
+ */
+export async function revokeMainSessions(userId: string): Promise<boolean> {
+    try {
+        const mainSecret = getInstanceEnvValue('JWT_SECRET');
+        if (!mainSecret) {
+            console.error('[console] revokeMainSessions skipped: instance JWT_SECRET missing');
+            return false;
+        }
+        const port = getInstanceEnvValue('HTTP_INTERNAL_PORT') || '3001';
+        const token = jwt.sign({ scope: 'session_revoke', userId }, mainSecret, { expiresIn: '1m' });
+        const r = await fetch(`http://127.0.0.1:${port}/api/internal/session-revoke`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ userId }),
+            signal: AbortSignal.timeout(3000),
+        });
+        if (!r.ok) {
+            let body = '';
+            try { body = await r.text(); } catch { /* ignore */ }
+            console.error('[console] revokeMainSessions failed:', r.status, body.slice(0, 200));
+            return false;
+        }
+        return true;
+    } catch (err) {
+        console.error('[console] revokeMainSessions failed:', err);
+        return false;
+    }
+}
+
+
+/**
+ * 停用 / 删除账号前：让主程序对名下所有 Agent 走停止按钮并等当前回合结束。
+ * 必须等它返回；删除流程只能在这之后继续 stopContainer / 归档。
+ */
+export async function stopMainAccountAgents(userId: string): Promise<boolean> {
+    try {
+        const mainSecret = getInstanceEnvValue('JWT_SECRET');
+        if (!mainSecret) {
+            console.error('[console] stopMainAccountAgents skipped: instance JWT_SECRET missing');
+            return false;
+        }
+        const port = getInstanceEnvValue('HTTP_INTERNAL_PORT') || '3001';
+        const token = jwt.sign({ scope: 'account_stop', userId }, mainSecret, { expiresIn: '1m' });
+        const r = await fetch(`http://127.0.0.1:${port}/api/internal/account-stop-agents`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ userId }),
+        });
+        let body: any = null;
+        try { body = await r.json(); } catch { /* ignore */ }
+        if (!r.ok || !body?.ok) {
+            console.error('[console] stopMainAccountAgents failed:', r.status, body);
+            return false;
+        }
+        return true;
+    } catch (err) {
+        console.error('[console] stopMainAccountAgents failed:', err);
+        return false;
+    }
 }

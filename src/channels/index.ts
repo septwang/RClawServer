@@ -19,6 +19,7 @@ import express from 'express';
 import http from 'http';
 import fs from 'fs';
 import path from 'path';
+import Database from 'better-sqlite3';
 import { fileURLToPath } from 'url';
 import { WebSocketServer, WebSocket } from 'ws';
 import jwt from 'jsonwebtoken';
@@ -62,6 +63,7 @@ import modelRouter from "./handlers/model.js";
 import deviceRouter from './handlers/device.js';
 import templatesRouter from './handlers/templates.js';
 import projectsRouter from './handlers/projects.js';
+import accountInviteAuthorizationsRouter from './handlers/accountInviteAuthorizations.js';
 
 // ============================================================================
 // 路径常量
@@ -261,6 +263,18 @@ class HttpChannel implements Channel {
       try {
         const secret = getJwtSecret();
         const decoded = jwt.verify(token, secret) as any;
+        // 个人版：JWT 通过不代表账号还有效，立即回查账号状态，停用/删除立即封禁。
+        try {
+          const accountDbPath = path.join(process.env.STORE_DIR || path.join(process.cwd(), 'store'), 'local-users.db');
+          const statusDb = new Database(accountDbPath, { readonly: true });
+          const account = statusDb.prepare('SELECT status, password_changed_at FROM users WHERE id = ?').get(decoded.id) as { status?: string; password_changed_at?: number | null } | undefined;
+          statusDb.close();
+          if (!account) return res.status(401).json({ error: '账号不存在，请重新登录', code: 'AUTH_USER_NOT_FOUND' });
+          if (account.status === 'disabled') return res.status(403).json({ error: '该账号已被停用', code: 'AUTH_ACCOUNT_DISABLED' });
+          if (account.password_changed_at && Number(decoded.iat ?? 0) < Number(account.password_changed_at)) return res.status(401).json({ error: '密码已修改，请重新登录', code: 'AUTH_PASSWORD_CHANGED' });
+        } catch (statusErr) {
+          return res.status(503).json({ error: '无法校验账号状态，请稍后重试' });
+        }
         (req as any).user = decoded;
         next();
       } catch (err: any) {
@@ -284,6 +298,75 @@ class HttpChannel implements Channel {
     //   Python 发的是明文 JSON ✓ 不走加密信封 ✓
     this.app.use('/api/internal', internalNotifyRouter);
 
+    // ============================================================
+    // 中台内部：账号停用 / 删除 / 改密后，立即踢掉已在线会话。
+    // 这是独立进程之间的本地事件回调，不是轮询；必须放在 decrypt/auth 之前。
+    // 鉴权：只允许 127.0.0.1，并校验用 JWT_SECRET 签的 scope=session_revoke 短期 token。
+    // ============================================================
+    this.app.post('/api/internal/session-revoke', async (req: express.Request, res: express.Response) => {
+      const ip = String(req.ip || '').replace(/^::ffff:/, '');
+      if (ip !== '127.0.0.1' && ip !== '::1') {
+        return res.status(403).json({ error: 'internal only' });
+      }
+      const auth = String(req.headers.authorization || '');
+      const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+      const secret = getJwtSecret();
+      if (!token || !secret) return res.status(401).json({ error: 'missing internal token' });
+      let userId = '';
+      try {
+        const payload = jwt.verify(token, secret) as any;
+        if (payload?.scope !== 'session_revoke' || typeof payload?.userId !== 'string' || !payload.userId) {
+          return res.status(403).json({ error: 'invalid internal token' });
+        }
+        userId = payload.userId;
+      } catch {
+        return res.status(401).json({ error: 'invalid internal token' });
+      }
+      try {
+        const { kickUserSessions } = await import('./handlers/websocketHandler.js');
+        const kicked = kickUserSessions(userId, 'auth_lost');
+        logger.info({ userId, kicked }, '[Internal] session revoke pushed');
+        return res.json({ ok: true, kicked });
+      } catch (err) {
+        logger.error({ err, userId }, '[Internal] session revoke failed');
+        return res.status(500).json({ error: 'session revoke failed' });
+      }
+    });
+
+
+    // ============================================================
+    // 中台内部：停用 / 删除账号前，给名下所有 Agent 发出停止按钮并等结束。
+    // 与 session-revoke 同一条本地回环 + 短期 internal JWT；scope 分开，不能互用。
+    // ============================================================
+    this.app.post('/api/internal/account-stop-agents', async (req: express.Request, res: express.Response) => {
+      const ip = String(req.ip || '').replace(/^::ffff:/, '');
+      if (ip !== '127.0.0.1' && ip !== '::1') return res.status(403).json({ error: 'internal only' });
+      const auth = String(req.headers.authorization || '');
+      const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+      const secret = getJwtSecret();
+      if (!token || !secret) return res.status(401).json({ error: 'missing internal token' });
+      let userId = '';
+      try {
+        const payload = jwt.verify(token, secret) as any;
+        if (payload?.scope !== 'account_stop' || typeof payload?.userId !== 'string' || !payload.userId) {
+          return res.status(403).json({ error: 'invalid internal token' });
+        }
+        userId = payload.userId;
+      } catch {
+        return res.status(401).json({ error: 'invalid internal token' });
+      }
+      try {
+        const { stopAccountAgents } = await import('../index.js');
+        const result = await stopAccountAgents(userId);
+        logger.info({ userId, ...result }, '[Internal] account agents stopped');
+        if (result.failed.length > 0) return res.status(409).json({ ok: false, ...result });
+        return res.json({ ok: true, ...result });
+      } catch (err) {
+        logger.error({ err, userId }, '[Internal] account agent stop failed');
+        return res.status(500).json({ error: 'account agent stop failed' });
+      }
+    });
+
     // 2. 加密中间件（之后的所有请求都需要加密）
     //    自动解密请求体，加密响应体
     this.app.use(decryptRequest);
@@ -301,6 +384,7 @@ class HttpChannel implements Channel {
     this.app.use('/api/token', tokenRouter);       // Token 用量统计
     this.app.use('/api/tasks', tasksRouter);       // 定时任务管理
     this.app.use('/api/projects', projectsRouter); // Project 授权确认（邀请 / 所有权转移）
+    this.app.use('/api/account-invite-authorizations', accountInviteAuthorizationsRouter); // 注册邀请码授权
     this.app.use('/api', versionRouter);           // 版本信息
     this.app.use("/api/models", modelRouter);      // 模型测试
     this.app.use('/api/templates', templatesRouter); // Agent 模版（只读）

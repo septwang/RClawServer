@@ -34,6 +34,7 @@ import Database from 'better-sqlite3';
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
+import jwt from 'jsonwebtoken';
 import * as wsCrypto from '../internalUtils/websocketCrypto.js';
 import { logger } from '../../logger.js';
 import { getUserWizardData } from './agents/shared/utils.js';   // ★和 listAgents 同一个 helper ✓★
@@ -64,6 +65,67 @@ const USER_DB_PATH = path.join(STORE_DIR, 'local-users.db');
 
 const wsClients = new Map<string, WebSocket>();
 const userIdToSessionId = new Map<string, string>();
+
+// 会话对应 token 的 iat：改密时用于和 password_changed_at 比对。
+const sessionIdToIat = new Map<string, number>();
+
+/** 账号状态或改密时间是否已让该会话失效（查询失败时保守放行，不误踢）。 */
+function getSessionRevokeReason(userId: string, iat: number): string | null {
+    try {
+        const db = new Database(USER_DB_PATH, { readonly: true });
+        try {
+            const row = db.prepare('SELECT status, password_changed_at FROM users WHERE id = ?').get(userId) as
+                { status?: string; password_changed_at?: number | null } | undefined;
+            if (!row) return 'AUTH_USER_NOT_FOUND';
+            if (String(row.status || '') === 'disabled') return 'AUTH_ACCOUNT_DISABLED';
+            if (row.password_changed_at && iat < Number(row.password_changed_at)) return 'AUTH_PASSWORD_CHANGED';
+            return null;
+        } finally {
+            db.close();
+        }
+    } catch (err) {
+        logger.warn({ err, userId }, '[WS] account status check failed; keeping session');
+        return null;
+    }
+}
+
+function tokenIatOf(token: string | undefined): number {
+    if (!token) return 0;
+    try {
+        const decoded = jwt.decode(token) as any;
+        return Number(decoded?.iat || 0);
+    } catch {
+        return 0;
+    }
+}
+
+/** 发 auth_lost 控制帧并关闭连接；前端 webview.js 收到后会退回实例页。 */
+function sendSessionLost(ws: WebSocket): void {
+    try {
+        if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'kicked', reason: 'auth_lost' }));
+    } catch { /* ignore */ }
+    try { ws.close(); } catch { /* ignore */ }
+}
+
+/** 中台通知后，立即踢掉该账号的内存在线会话（事件驱动，不轮询）。 */
+export function kickUserSessions(userId: string, reason = 'auth_lost'): number {
+    let kicked = 0;
+    for (const [sessionId, uid] of [...sessionIdToUserId.entries()]) {
+        if (uid !== userId) continue;
+        const ws = wsClients.get(sessionId);
+        if (!ws) continue;
+        try {
+            if (ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ type: 'kicked', reason }));
+                ws.close();
+            }
+        } catch (err) {
+            logger.warn({ err, userId }, '[WS] kickUserSessions failed');
+        }
+        kicked++;
+    }
+    return kicked;
+}
 
 // ---------------------------------------------------------------------------
 // 连接心跳（服务端主动探测）
@@ -142,6 +204,26 @@ export function notifyProjectAuthorizationsChanged(userId: string): void {
     }
   }
 }
+/**
+ * 账号主人有待处理的注册邀请码授权发生变化时推送。
+ * 前端收到后重新拉 GET /api/account-invite-authorizations/pending。
+ */
+export function notifyAccountInviteAuthorizationsChanged(userId: string): void {
+  const payload = JSON.stringify({ type: 'account_invite_authorizations_changed' });
+  for (const [sessionId, uid] of sessionIdToUserId.entries()) {
+    if (uid !== userId) continue;
+    const ws = wsClients.get(sessionId);
+    const deviceId = sessionIdToDeviceId.get(sessionId);
+    if (!ws || ws.readyState !== WebSocket.OPEN || !deviceId) continue;
+    try {
+      const enc = wsCrypto.encryptMessage(deviceId, payload);
+      if (enc) ws.send(JSON.stringify({ type: 'encrypted_message', data: enc }));
+    } catch (err) {
+      logger.warn({ err, userId }, '[WS] notifyAccountInviteAuthorizationsChanged failed');
+    }
+  }
+}
+
 const sessionIdToDeviceId = new Map<string, string>();
 
 // ============================================================================
@@ -268,11 +350,20 @@ async function handleAuth(ws: WebSocket, msg: any): Promise<void> {
 
     const sessionId = generateSessionId();
     const userId = result.userId!;
+    const tokenIat = tokenIatOf(result.token);
+    const revokeReason = getSessionRevokeReason(userId, tokenIat);
+    if (revokeReason) {
+        logger.info({ userId, revokeReason }, '[WS] rejecting session: account changed/disabled');
+        sendSessionLost(ws);
+        wsCrypto.removeSession(device_id);
+        return;
+    }
 
     // 存储会话映射
     wsClients.set(sessionId, ws);
     sessionIdToUserId.set(sessionId, userId);
     sessionIdToDeviceId.set(sessionId, device_id);
+    sessionIdToIat.set(sessionId, tokenIat);
     (ws as any).sessionId = sessionId;
     (ws as any).userId = userId;
     (ws as any).deviceId = device_id;
@@ -290,6 +381,7 @@ async function handleAuth(ws: WebSocket, msg: any): Promise<void> {
         wsClients.delete(oldSessionId);
         sessionIdToUserId.delete(oldSessionId);
         sessionIdToDeviceId.delete(oldSessionId);
+        sessionIdToIat.delete(oldSessionId);
     }
     userIdToSessionId.set(userId, sessionId);
 
@@ -358,6 +450,12 @@ async function handleEncryptedMessage(ws: WebSocket, encryptedData: string): Pro
     if (!wsCrypto.isReady(deviceId)) {
         sendError(ws, '会话未就绪');
         ws.close();
+        return;
+    }
+
+    const currentSessionId = (ws as any).sessionId;
+    if (currentSessionId && getSessionRevokeReason(userId, sessionIdToIat.get(currentSessionId) ?? 0)) {
+        sendSessionLost(ws);
         return;
     }
 
@@ -814,6 +912,7 @@ export function handleClose(ws: WebSocket): void {
         wsClients.delete(sessionId);
         sessionIdToUserId.delete(sessionId);
         sessionIdToDeviceId.delete(sessionId);
+        sessionIdToIat.delete(sessionId);
         if (userId && userIdToSessionId.get(userId) === sessionId) {
             userIdToSessionId.delete(userId);
         }

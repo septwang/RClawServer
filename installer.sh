@@ -1,1212 +1,372 @@
-#!/bin/bash
-# ============================================================
-# RClaw 安装脚本
-# ============================================================
-# 功能：检测操作系统，安装对应的容器运行时，完成环境初始化
-# 支持平台：macOS (Apple Container) / Linux (Docker Engine)
-# ============================================================
-# 用法：
-#   ./installer.sh                     # 默认中文提示
-#   ./installer.sh --lang en           # 英文提示
-#   ./installer.sh --lang cn           # 中文提示
-#   ./installer.sh --help              # 显示帮助
-# ============================================================
-export PATH="/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin"
+#!/usr/bin/env bash
+# RClaw Personal Cloud — one-click installer
+# 一键安装：运行时、Chrome/字体、编译、API Key、域名、服务启动、初始邀请码
 set -euo pipefail
+export PATH="/usr/local/bin:/opt/homebrew/bin:$PATH"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$ROOT"
 
-# ============================================================
-# 颜色输出常量
-# ============================================================
-
-# ANSI 颜色转义码，用于终端彩色输出
-readonly RED='\033[0;31m'      # 红色 - 错误信息
-readonly GREEN='\033[0;32m'    # 绿色 - 成功信息
-readonly YELLOW='\033[1;33m'   # 黄色 - 警告信息
-readonly BLUE='\033[0;34m'     # 蓝色 - 步骤提示
-readonly NC='\033[0m'          # 无色 - 重置颜色
-
-
-# ============================================================
-# 文件路径常量
-# ============================================================
-
-# 安装状态文件名（生成在项目根目录）
-readonly INSTALL_STATUS_FILE=".rclaw-installed.json"
-
-# 项目子目录名
-readonly AGENT_INSTALLER_DIR="agentcontainerInstaller"
-readonly CONTAINER_DIR="container"
-
-
-# ============================================================
-# macOS 相关常量
-# ============================================================
-
-# Apple Container 的 PKG 安装包名称（位于 agentcontainerInstaller/ 目录下）
-readonly MACOS_PKG_NAME="container-installer-signed.pkg"
-
-# Apple Container 的用户数据目录路径（存放内核、镜像等）
-# 这是 container 系统运行时读取数据的默认位置
-readonly MACOS_USER_DATA_DIR="$HOME/Library/Application Support/com.apple.container"
-
-# 内核文件名（从 kata-static 包中提取）
-readonly MACOS_KERNEL_NAME="vmlinux-6.18.15-186"
-
-# 内核软链接名称（container 系统通过此链接找到默认内核）
-readonly MACOS_SYMLINK_NAME="default.kernel-arm64"
-
-
-# ============================================================
-# Linux 相关常量
-# ============================================================
-
-# Docker 离线安装包名称（位于 agentcontainerInstaller/ 目录下）
-readonly LINUX_DOCKER_TGZ_NAME="docker-29.4.1.tgz"
-
-
-# ============================================================
-# 容器镜像常量
-# ============================================================
-
-# 容器镜像文件名（位于 container/ 目录下）
-readonly IMAGE_FILE_NAME="rclaw-agent.tar"
-
-# 镜像名称（用于检测是否已加载）
-readonly IMAGE_NAME="rclaw-agent"
-
-
-# ============================================================
-# 语言配置
-# ============================================================
-
-# 默认语言为中文，可通过 --lang 参数覆盖
-LANG="${LANG:-cn}"
-
-
-# ============================================================
-# 多语言消息模板
-# ============================================================
-
-# 用法：get_message "消息键名" [参数...]
-# 根据当前 LANG 变量返回对应语言的字符串
-get_message() {
-    local key="$1"
-    shift
-    case "$key" in
-        
-        # ==================== 通用 ====================
-        step_detect_os)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Detecting operating system..."
-            else
-                echo "检测操作系统..."
-            fi
-            ;;
-        os_detected)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Detected: $1 (architecture: $2)"
-            else
-                echo "检测到: $1 (架构: $2)"
-            fi
-            ;;
-        unsupported_os)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Unsupported operating system: $1"
-            else
-                echo "不支持的操作系统: $1"
-            fi
-            ;;
-        unsupported_os_hint)
-            if [[ "$LANG" == "en" ]]; then
-                echo "RClaw only supports macOS and Linux"
-            else
-                echo "RClaw 仅支持 macOS 和 Linux"
-            fi
-            ;;
-        
-        # ==================== 安装检测 ====================
-        step_check_installed)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Checking installation status..."
-            else
-                echo "检查安装状态..."
-            fi
-            ;;
-        already_installed)
-            if [[ "$LANG" == "en" ]]; then
-                echo "RClaw is already installed"
-            else
-                echo "RClaw 已安装"
-            fi
-            ;;
-        already_installed_detail)
-            if [[ "$LANG" == "en" ]]; then
-                echo "  - Status file: $1"
-                echo "  - Container command: found"
-                echo "  - Container service: running"
-                echo "  - Container image: loaded"
-            else
-                echo "  - 状态文件: $1"
-                echo "  - 容器命令: 存在"
-                echo "  - 容器服务: 运行中"
-                echo "  - 容器镜像: 已加载"
-            fi
-            ;;
-        already_installed_hint)
-            if [[ "$LANG" == "en" ]]; then
-                echo "To reinstall, delete $1 first"
-            else
-                echo "如需重新安装，请先删除 $1"
-            fi
-            ;;
-        status_file_invalid)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Status file is incomplete, reinstalling..."
-            else
-                echo "状态文件不完整，将重新安装..."
-            fi
-            ;;
-        container_cmd_not_found)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Container command not found, reinstalling..."
-            else
-                echo "容器命令未找到，将重新安装..."
-            fi
-            ;;
-        container_service_not_running)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Container service is not running, reinstalling..."
-            else
-                echo "容器服务未运行，将重新安装..."
-            fi
-            ;;
-        image_not_loaded)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Container image not loaded, reinstalling..."
-            else
-                echo "容器镜像未加载，将重新安装..."
-            fi
-            ;;
-        
-        # ==================== macOS 安装 ====================
-        step_install_macos)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Installing Apple Container (macOS)..."
-            else
-                echo "安装 Apple Container (macOS)..."
-            fi
-            ;;
-        pkg_not_found)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Installer package not found: $1"
-            else
-                echo "找不到安装包: $1"
-            fi
-            ;;
-        pkg_installed)
-            if [[ "$LANG" == "en" ]]; then
-                echo "container command already exists, skipping PKG installation"
-            else
-                echo "container 命令已存在，跳过 PKG 安装"
-            fi
-            ;;
-        pkg_installing)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Installing container (may require sudo password)..."
-            else
-                echo "正在安装 container (可能需要 sudo 密码)..."
-            fi
-            ;;
-        pkg_install_done)
-            if [[ "$LANG" == "en" ]]; then
-                echo "PKG installation complete"
-            else
-                echo "PKG 安装完成"
-            fi
-            ;;
-        container_cmd_not_found_after_install)
-            if [[ "$LANG" == "en" ]]; then
-                echo "container command not found after installation, installation may have failed"
-            else
-                echo "安装后 container 命令仍未找到，安装可能失败"
-            fi
-            ;;
-        
-        # ==================== macOS 用户数据目录 ====================
-        step_restore_data)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Restoring user data directory..."
-            else
-                echo "恢复用户数据目录..."
-            fi
-            ;;
-        data_dir_exists)
-            if [[ "$LANG" == "en" ]]; then
-                echo "User data directory already exists and is complete, skipping restore"
-            else
-                echo "用户数据目录已存在且完整，跳过恢复"
-            fi
-            ;;
-        backup_dir_not_found)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Backup directory not found: $1"
-            else
-                echo "找不到备份目录: $1"
-            fi
-            ;;
-        data_dir_created)
-            if [[ "$LANG" == "en" ]]; then
-                echo "User data directory created"
-            else
-                echo "用户数据目录已创建"
-            fi
-            ;;
-        
-        # ==================== macOS Container 系统 ====================
-        step_start_container_system)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Starting container system..."
-            else
-                echo "启动 container 系统..."
-            fi
-            ;;
-        container_system_running)
-            if [[ "$LANG" == "en" ]]; then
-                echo "container system already running, skipping start"
-            else
-                echo "container 系统已在运行，跳过启动"
-            fi
-            ;;
-        container_system_started)
-            if [[ "$LANG" == "en" ]]; then
-                echo "container system started"
-            else
-                echo "container 系统已启动"
-            fi
-            ;;
-        
-        # ==================== macOS 内核 ====================
-        step_set_kernel)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Setting kernel..."
-            else
-                echo "设置内核..."
-            fi
-            ;;
-        kernel_already_set)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Kernel already set, skipping"
-            else
-                echo "内核已设置，跳过"
-            fi
-            ;;
-        kernel_file_not_found)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Kernel file not found: $1"
-            else
-                echo "找不到内核文件: $1"
-            fi
-            ;;
-        kernel_set_done)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Kernel set complete"
-            else
-                echo "内核设置完成"
-            fi
-            ;;
-        
-        # ==================== Linux Docker 安装 ====================
-        step_install_linux)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Installing Docker Engine (Linux)..."
-            else
-                echo "安装 Docker Engine (Linux)..."
-            fi
-            ;;
-        docker_tgz_not_found)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Docker installer not found: $1"
-            else
-                echo "找不到 Docker 安装包: $1"
-            fi
-            ;;
-        docker_installed)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Docker already installed, skipping installation"
-            else
-                echo "Docker 已安装，跳过安装"
-            fi
-            ;;
-        docker_installing)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Installing Docker (may require sudo password)..."
-            else
-                echo "正在安装 Docker (可能需要 sudo 密码)..."
-            fi
-            ;;
-        docker_install_done)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Docker installation complete"
-            else
-                echo "Docker 安装完成"
-            fi
-            ;;
-        docker_install_failed)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Docker installation failed"
-            else
-                echo "Docker 安装失败"
-            fi
-            ;;
-        
-        # ==================== Linux Docker 用户组 ====================
-        step_config_docker_group)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Configuring Docker user group..."
-            else
-                echo "配置 Docker 用户组..."
-            fi
-            ;;
-        docker_group_created)
-            if [[ "$LANG" == "en" ]]; then
-                echo "docker group created"
-            else
-                echo "docker 用户组已创建"
-            fi
-            ;;
-        docker_group_exists)
-            if [[ "$LANG" == "en" ]]; then
-                echo "docker group already exists"
-            else
-                echo "docker 用户组已存在"
-            fi
-            ;;
-        user_in_docker_group)
-            if [[ "$LANG" == "en" ]]; then
-                echo "User $1 is already in docker group"
-            else
-                echo "用户 $1 已在 docker 组中"
-            fi
-            ;;
-        user_added_to_docker)
-            if [[ "$LANG" == "en" ]]; then
-                echo "User $1 added to docker group"
-            else
-                echo "用户 $1 已加入 docker 组"
-            fi
-            ;;
-        need_relogin)
-            if [[ "$LANG" == "en" ]]; then
-                echo "NOTE: You need to re-login for group permission to take effect"
-            else
-                echo "注意: 需要重新登录才能生效"
-            fi
-            ;;
-        
-        # ==================== Linux Docker 服务 ====================
-        step_start_docker_service)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Starting Docker service..."
-            else
-                echo "启动 Docker 服务..."
-            fi
-            ;;
-        docker_service_running)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Docker service already running"
-            else
-                echo "Docker 服务已在运行"
-            fi
-            ;;
-        docker_service_started)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Docker service started"
-            else
-                echo "Docker 服务已启动"
-            fi
-            ;;
-        docker_daemon_running)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Docker daemon already running"
-            else
-                echo "Docker 守护进程已在运行"
-            fi
-            ;;
-        docker_daemon_started)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Docker daemon started"
-            else
-                echo "Docker 守护进程已启动"
-            fi
-            ;;
-        docker_service_ok)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Docker service is running normally"
-            else
-                echo "Docker 服务运行正常"
-            fi
-            ;;
-        docker_service_warn)
-            if [[ "$LANG" == "en" ]]; then
-                echo "WARNING: Docker service may not be running properly, please check"
-            else
-                echo "警告: Docker 服务可能未正常运行，请检查"
-            fi
-            ;;
-        docker_relogin_hint)
-            if [[ "$LANG" == "en" ]]; then
-                echo "You may need to re-login to apply user group permissions"
-            else
-                echo "可能需要重新登录以应用用户组权限"
-            fi
-            ;;
-        
-        # ==================== 镜像加载 ====================
-        step_load_image)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Loading container image..."
-            else
-                echo "加载容器镜像..."
-            fi
-            ;;
-        image_file_not_found)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Image file not found: $1"
-            else
-                echo "找不到镜像文件: $1"
-            fi
-            ;;
-        image_file_skip)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Skipping image load (file missing)"
-            else
-                echo "跳过镜像加载 (文件不存在)"
-            fi
-            ;;
-        image_already_loaded_macos)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Image already loaded (container), skipping"
-            else
-                echo "镜像已加载 (container)，跳过"
-            fi
-            ;;
-        image_already_loaded_linux)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Image already loaded (docker), skipping"
-            else
-                echo "镜像已加载 (docker)，跳过"
-            fi
-            ;;
-        image_load_done_macos)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Image loaded (container)"
-            else
-                echo "镜像加载完成 (container)"
-            fi
-            ;;
-        image_load_done_linux)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Image loaded (docker)"
-            else
-                echo "镜像加载完成 (docker)"
-            fi
-            ;;
-        image_load_failed_macos)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Image load failed (container)"
-            else
-                echo "镜像加载失败 (container)"
-            fi
-            ;;
-        image_load_failed_linux)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Image load failed (docker)"
-            else
-                echo "镜像加载失败 (docker)"
-            fi
-            ;;
-        
-        # ==================== 状态文件 ====================
-        step_write_status)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Writing installation status..."
-            else
-                echo "生成安装状态文件..."
-            fi
-            ;;
-        status_written)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Installation status saved: $1"
-            else
-                echo "安装状态已保存: $1"
-            fi
-            ;;
-        
-        # ==================== 完成 ====================
-        install_complete_title)
-            if [[ "$LANG" == "en" ]]; then
-                echo "RClaw installation complete!"
-            else
-                echo "RClaw 安装完成！"
-            fi
-            ;;
-        install_complete_next)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Next step: run ./start.sh to start the service"
-            else
-                echo "下一步: 运行 ./start.sh 启动服务"
-            fi
-            ;;
-        install_complete_status)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Status file: $1"
-            else
-                echo "状态文件: $1"
-            fi
-            ;;
-        
-        # ==================== 进度输出 ====================
-        progress_detect)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Detecting system..."
-            else
-                echo "检测系统..."
-            fi
-            ;;
-        progress_install_container)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Installing container runtime..."
-            else
-                echo "安装容器运行时..."
-            fi
-            ;;
-        progress_restore_data)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Restoring user data..."
-            else
-                echo "恢复用户数据..."
-            fi
-            ;;
-        progress_start_container)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Starting container system..."
-            else
-                echo "启动 container 系统..."
-            fi
-            ;;
-        progress_set_kernel)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Setting kernel..."
-            else
-                echo "设置内核..."
-            fi
-            ;;
-        progress_config_docker)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Configuring Docker..."
-            else
-                echo "配置 Docker..."
-            fi
-            ;;
-        progress_start_docker)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Starting Docker..."
-            else
-                echo "启动 Docker..."
-            fi
-            ;;
-        progress_load_image)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Loading image..."
-            else
-                echo "加载镜像..."
-            fi
-            ;;
-        progress_write_status)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Writing status..."
-            else
-                echo "生成状态文件..."
-            fi
-            ;;
-        
-        # ==================== 帮助 ====================
-        help_header)
-            if [[ "$LANG" == "en" ]]; then
-                echo "RClaw Install Script"
-            else
-                echo "RClaw 安装脚本"
-            fi
-            ;;
-        help_usage)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Usage: ./installer.sh [OPTIONS]"
-            else
-                echo "用法: ./installer.sh [选项]"
-            fi
-            ;;
-        help_options)
-            if [[ "$LANG" == "en" ]]; then
-                echo "Options:"
-            else
-                echo "选项:"
-            fi
-            ;;
-        help_lang)
-            if [[ "$LANG" == "en" ]]; then
-                echo "  --lang en|cn    Set language (English/Chinese)"
-            else
-                echo "  --lang en|cn    设置语言 (英文/中文)"
-            fi
-            ;;
-        help_help)
-            if [[ "$LANG" == "en" ]]; then
-                echo "  --help          Show this help message"
-            else
-                echo "  --help          显示帮助信息"
-            fi
-            ;;
-        
-        *)  # 未匹配到任何键，返回键名本身（用于调试）
-            echo "$key"
-            ;;
-    esac
-}
-
-
-# ============================================================
-# 日志函数
-# ============================================================
-
-# 输出信息日志（绿色）
-log_info() {
-    local msg_key="$1"
-    shift
-    local msg=$(get_message "$msg_key" "$@")
-    echo -e "${GREEN}[INFO]${NC} $msg"
-}
-
-# 输出警告日志（黄色）
-log_warn() {
-    local msg_key="$1"
-    shift
-    local msg=$(get_message "$msg_key" "$@")
-    echo -e "${YELLOW}[WARN]${NC} $msg"
-}
-
-# 输出错误日志（红色）
-log_error() {
-    local msg_key="$1"
-    shift
-    local msg=$(get_message "$msg_key" "$@")
-    echo -e "${RED}[ERROR]${NC} $msg"
-}
-
-# 输出步骤日志（蓝色）
-log_step() {
-    local msg_key="$1"
-    shift
-    local msg=$(get_message "$msg_key" "$@")
-    echo -e "${BLUE}[STEP]${NC} $msg"
-}
-
-
-# ============================================================
-# 进度输出函数
-# ============================================================
-
-# 输出结构化进度信息，供 Swift 应用解析
-# 格式: [PROGRESS] 步骤名|百分比|消息
-progress() {
-    local step="$1"
-    local percent="$2"
-    local msg_key="$3"
-    shift 3
-    local msg=$(get_message "$msg_key" "$@")
-    echo "[PROGRESS] $step|$percent|$msg"
-}
-
-
-# ============================================================
-# 获取脚本所在目录
-# ============================================================
-
-# 获取脚本所在绝对路径，确保后续所有操作都基于项目根目录
-readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-cd "$SCRIPT_DIR"
-
-
-# ============================================================
-# 解析命令行参数
-# ============================================================
+LOCALE=cn
+LOCALE_SET=0
+SKIP_RUNTIME=0
+SKIP_DEPS=0
+SKIP_BUILD=0
 
 while [[ $# -gt 0 ]]; do
-    case $1 in
-        --lang)
-            if [[ "$2" == "en" || "$2" == "cn" ]]; then
-                LANG="$2"
-                shift 2
-            else
-                echo "Error: --lang must be 'en' or 'cn'"
-                exit 1
-            fi
-            ;;
-        --help)
-            echo ""
-            echo "=========================================="
-            echo "$(get_message help_header)"
-            echo "=========================================="
-            echo "$(get_message help_usage)"
-            echo ""
-            echo "$(get_message help_options)"
-            echo "  $(get_message help_lang)"
-            echo "  $(get_message help_help)"
-            echo ""
-            echo "示例 / Example:"
-            echo "  ./installer.sh              # 中文提示"
-            echo "  ./installer.sh --lang en    # English prompts"
-            echo "  ./installer.sh --lang cn    # 中文提示"
-            exit 0
-            ;;
-        *)
-            echo "未知参数: $1"
-            echo "使用 --help 查看帮助"
-            exit 1
-            ;;
-    esac
-done
-
-
-# ============================================================
-# 检测操作系统和架构
-# ============================================================
-
-detect_os() {
-    log_step "step_detect_os"
-    progress "detect" 5 "progress_detect"
-    
-    if [[ "$OSTYPE" == "darwin"* ]]; then
-        OS="macos"
-        ARCH=$(uname -m)
-        log_info "os_detected" "macOS" "$ARCH"
-    elif [[ "$OSTYPE" == "linux-gnu"* ]]; then
-        OS="linux"
-        ARCH=$(uname -m)
-        log_info "os_detected" "Linux" "$ARCH"
-    else
-        log_error "unsupported_os" "$OSTYPE"
-        log_error "unsupported_os_hint"
-        exit 1
-    fi
-}
-
-
-# ============================================================
-# 检查容器服务是否运行
-# ============================================================
-
-check_container_service() {
-    if [[ "$OS" == "macos" ]]; then
-        # macOS: 使用 container system status 命令检查
-        if container system status 2>/dev/null | grep -q "status.*running"; then
-            return 0
-        else
-            return 1
-        fi
-    elif [[ "$OS" == "linux" ]]; then
-        # Linux: 使用 docker info 命令检查
-        if docker info &> /dev/null; then
-            return 0
-        else
-            return 1
-        fi
-    fi
-    return 1
-}
-
-
-# ============================================================
-# 检查镜像是否已加载
-# ============================================================
-
-check_image_loaded() {
-    if [[ "$OS" == "macos" ]]; then
-        if container image list 2>/dev/null | grep -q "$IMAGE_NAME"; then
-            return 0
-        else
-            return 1
-        fi
-    elif [[ "$OS" == "linux" ]]; then
-        if docker images 2>/dev/null | grep -q "$IMAGE_NAME"; then
-            return 0
-        else
-            return 1
-        fi
-    fi
-    return 1
-}
-
-
-# ============================================================
-# 检查是否已完整安装
-# ============================================================
-
-check_installed() {
-    log_step "step_check_installed"
-    
-    # 1. 检查状态文件是否存在
-    if [[ ! -f "$INSTALL_STATUS_FILE" ]]; then
-        return 1
-    fi
-    
-    # 2. 检查状态文件内容是否有效（包含 "installed": true）
-    if ! grep -q '"installed": true' "$INSTALL_STATUS_FILE" 2>/dev/null; then
-        log_warn "status_file_invalid"
-        return 1
-    fi
-    
-    # 3. 检查容器命令是否存在
-    local container_cmd_exists=false
-    if [[ "$OS" == "macos" ]]; then
-        if command -v container &> /dev/null; then
-            container_cmd_exists=true
-        fi
-    elif [[ "$OS" == "linux" ]]; then
-        if command -v docker &> /dev/null; then
-            container_cmd_exists=true
-        fi
-    fi
-    
-    if [[ "$container_cmd_exists" == false ]]; then
-        log_warn "container_cmd_not_found"
-        return 1
-    fi
-    
-    # 4. 检查容器服务是否运行
-    if ! check_container_service; then
-        log_warn "container_service_not_running"
-        return 1
-    fi
-    
-    # 5. 检查镜像是否存在
-    if ! check_image_loaded; then
-        log_warn "image_not_loaded"
-        return 1
-    fi
-    
-    # 所有检查通过，安装完整
-    log_info "already_installed"
-    echo ""
-    log_info "already_installed_detail" "$INSTALL_STATUS_FILE"
-    echo ""
-    log_info "already_installed_hint" "$INSTALL_STATUS_FILE"
-    return 0
-}
-
-
-# ============================================================
-# macOS: 安装 Apple Container
-# ============================================================
-
-install_macos_container() {
-    log_step "step_install_macos"
-    progress "install_container" 20 "progress_install_container"
-    
-    # --- 1. 检查 PKG 安装包是否存在 ---
-    local pkg_path="$SCRIPT_DIR/$AGENT_INSTALLER_DIR/$MACOS_PKG_NAME"
-    if [[ ! -f "$pkg_path" ]]; then
-        log_error "pkg_not_found" "$pkg_path"
-        exit 1
-    fi
-    
-    # --- 2. 安装 PKG（如果尚未安装） ---
-    if command -v container &> /dev/null; then
-        log_info "pkg_installed"
-    else
-        log_info "pkg_installing"
-        # installer 命令需要管理员权限，会弹出密码提示
-        sudo installer -pkg "$pkg_path" -target /
-        log_info "pkg_install_done"
-    fi
-    
-    # --- 3. 恢复用户数据目录（含内核和 vminit 镜像） ---
-    log_step "step_restore_data"
-    progress "restore_data" 35 "progress_restore_data"
-    
-    local backup_dir="$SCRIPT_DIR/$AGENT_INSTALLER_DIR/com.apple.container"
-    
-    # 检查数据目录是否完整（内核文件存在即视为完整）
-    if [[ -d "$MACOS_USER_DATA_DIR/kernels" ]] && [[ -f "$MACOS_USER_DATA_DIR/kernels/$MACOS_KERNEL_NAME" ]]; then
-        log_info "data_dir_exists"
-    else
-        if [[ ! -d "$backup_dir" ]]; then
-            log_error "backup_dir_not_found" "$backup_dir"
-            exit 1
-        fi
-        # 删除旧的不完整目录
-        if [[ -d "$MACOS_USER_DATA_DIR" ]]; then
-            rm -rf "$MACOS_USER_DATA_DIR"
-        fi
-        cp -r "$backup_dir" "$MACOS_USER_DATA_DIR"
-        log_info "data_dir_created"
-    fi
-    
-    # --- 4. 启动 container 系统（跳过内核安装） ---
-    log_step "step_start_container_system"
-    progress "start_container" 50 "progress_start_container"
-    
-    if check_container_service; then
-        log_info "container_system_running"
-    else
-        container system start --disable-kernel-install
-        log_info "container_system_started"
-    fi
-    
-    # --- 5. 设置内核（检查文件是否存在，有则跳过） ---
-    log_step "step_set_kernel"
-    progress "set_kernel" 60 "progress_set_kernel"
-    
-    if [[ -f "$MACOS_USER_DATA_DIR/kernels/$MACOS_KERNEL_NAME" ]] && \
-       [[ -L "$MACOS_USER_DATA_DIR/kernels/$MACOS_SYMLINK_NAME" ]]; then
-        log_info "kernel_already_set"
-    else
-        local kernel_file="$SCRIPT_DIR/$AGENT_INSTALLER_DIR/$MACOS_KERNEL_NAME"
-        if [[ ! -f "$kernel_file" ]]; then
-            log_error "kernel_file_not_found" "$kernel_file"
-            exit 1
-        fi
-        container system kernel set --binary "$kernel_file"
-        log_info "kernel_set_done"
-    fi
-    
-    # --- 6. 验证安装 ---
-    if ! command -v container &> /dev/null; then
-        log_error "container_cmd_not_found_after_install"
-        exit 1
-    fi
-}
-
-
-# ============================================================
-# Linux: 安装 Docker Engine
-# ============================================================
-
-install_linux_docker() {
-    log_step "step_install_linux"
-    progress "install_container" 20 "progress_install_container"
-    
-    # --- 1. 检查 Docker 安装包是否存在 ---
-    local docker_tgz="$SCRIPT_DIR/$AGENT_INSTALLER_DIR/$LINUX_DOCKER_TGZ_NAME"
-    if [[ ! -f "$docker_tgz" ]]; then
-        log_error "docker_tgz_not_found" "$docker_tgz"
-        exit 1
-    fi
-    
-    # --- 2. 安装 Docker（如果尚未安装） ---
-    if command -v docker &> /dev/null; then
-        log_info "docker_installed"
-        local docker_version=$(docker --version | head -n1)
-        echo -e "${GREEN}[INFO]${NC} $docker_version"
-    else
-        log_info "docker_installing"
-        # 解压 Docker 二进制包到 /usr/local/bin
-        sudo tar -xzf "$docker_tgz" -C /usr/local/bin/ --strip-components=1
-        
-        if ! command -v docker &> /dev/null; then
-            log_error "docker_install_failed"
-            exit 1
-        fi
-        log_info "docker_install_done"
-    fi
-    
-    # --- 3. 配置 Docker 用户组 ---
-    log_step "step_config_docker_group"
-    progress "config_docker" 40 "progress_config_docker"
-    
-    # 创建 docker 用户组（如果不存在）
-    if ! getent group docker &> /dev/null; then
-        sudo groupadd docker
-        log_info "docker_group_created"
-    else
-        log_info "docker_group_exists"
-    fi
-    
-    # 将当前用户加入 docker 组（避免每次使用都需要 sudo）
-    if groups "$USER" | grep -q docker; then
-        log_info "user_in_docker_group" "$USER"
-    else
-        sudo usermod -aG docker "$USER"
-        log_info "user_added_to_docker" "$USER"
-        log_warn "need_relogin"
-    fi
-    
-    # --- 4. 启动 Docker 服务 ---
-    log_step "step_start_docker_service"
-    progress "start_docker" 50 "progress_start_docker"
-    
-    if command -v systemctl &> /dev/null; then
-        # 使用 systemd 管理 Docker
-        if systemctl is-active docker &> /dev/null; then
-            log_info "docker_service_running"
-        else
-            sudo systemctl enable docker
-            sudo systemctl start docker
-            log_info "docker_service_started"
-        fi
-    else
-        # 无 systemd，直接启动 dockerd 守护进程
-        if pgrep -f "dockerd" > /dev/null; then
-            log_info "docker_daemon_running"
-        else
-            sudo dockerd &
-            sleep 3
-            log_info "docker_daemon_started"
-        fi
-    fi
-    
-    # --- 5. 验证 Docker 服务 ---
-    if docker info &> /dev/null; then
-        log_info "docker_service_ok"
-    else
-        log_warn "docker_service_warn"
-        log_warn "docker_relogin_hint"
-    fi
-}
-
-
-# ============================================================
-# 加载容器镜像
-# ============================================================
-
-load_container_image() {
-    log_step "step_load_image"
-    progress "load_image" 70 "progress_load_image"
-    
-    local image_file="$SCRIPT_DIR/$CONTAINER_DIR/$IMAGE_FILE_NAME"
-    
-    # 检查镜像文件是否存在
-    if [[ ! -f "$image_file" ]]; then
-        log_warn "image_file_not_found" "$image_file"
-        log_warn "image_file_skip"
-        return 0
-    fi
-    
-    # 检查镜像是否已加载，已加载则跳过
-    if check_image_loaded; then
-        if [[ "$OS" == "macos" ]]; then
-            log_info "image_already_loaded_macos"
-        else
-            log_info "image_already_loaded_linux"
-        fi
-        return 0
-    fi
-    
-    # 加载镜像
-    if [[ "$OS" == "macos" ]]; then
-        container image load -i "$image_file"
-        if check_image_loaded; then
-            log_info "image_load_done_macos"
-        else
-            log_error "image_load_failed_macos"
-            exit 1
-        fi
-    elif [[ "$OS" == "linux" ]]; then
-        docker load -i "$image_file"
-        if check_image_loaded; then
-            log_info "image_load_done_linux"
-        else
-            log_error "image_load_failed_linux"
-            exit 1
-        fi    fi
-}
-
-
-# ============================================================
-# 生成安装状态 JSON 文件
-# ============================================================
-
-write_install_status() {
-    log_step "step_write_status"
-    progress "write_status" 90 "progress_write_status"
-    
-    # 获取容器版本信息
-    local container_version="unknown"
-    if [[ "$OS" == "macos" ]]; then
-        if command -v container &> /dev/null; then
-            container_version=$(container --version 2>/dev/null | awk '{print $4}' | head -n1 || echo "unknown")
-        fi
-    elif [[ "$OS" == "linux" ]]; then
-        if command -v docker &> /dev/null; then
-            container_version=$(docker --version 2>/dev/null | awk '{print $3}' | sed 's/,//' || echo "unknown")
-        fi
-    fi
-    
-    # 写入 JSON 状态文件
-    cat > "$INSTALL_STATUS_FILE" << EOF
-{
-  "installed": true,
-  "install_time": "$(date -u +"%Y-%m-%dT%H:%M:%SZ")",
-  "os": "$OS",
-  "arch": "$ARCH",
-  "container": "$container_version",
-  "version": "1.0.0"
-}
+  case "$1" in
+    --lang) LOCALE="${2:-}"; LOCALE_SET=1; shift 2 ;;
+    --skip-runtime) SKIP_RUNTIME=1; shift ;;
+    --skip-deps) SKIP_DEPS=1; shift ;;
+    --skip-build) SKIP_BUILD=1; shift ;;
+    --help|-h)
+      cat <<'EOF'
+RClaw one-click installer
+  ./installer.sh                 Interactive (Chinese)
+  ./installer.sh --lang en       Interactive (English)
+  ./installer.sh --skip-runtime  Skip runtime installation
+  ./installer.sh --skip-deps     Skip browser / CJK font installation
+  ./installer.sh --skip-build    Skip compilation
 EOF
-    
-    log_info "status_written" "$INSTALL_STATUS_FILE"
+      exit 0 ;;
+    *) echo "Unknown argument: $1"; exit 1 ;;
+  esac
+done
+if [[ "$LOCALE" != cn && "$LOCALE" != en ]]; then echo "--lang must be cn or en"; exit 1; fi
+
+# First question: interactive language selection (skipped when --lang was given).
+if [[ "$LOCALE_SET" != 1 && -t 0 ]]; then
+  echo
+  echo "请选择语言 / Select language"
+  echo "  1) 中文"
+  echo "  2) English"
+  read -r -p "> " _lang_answer || true
+  case "${_lang_answer:-1}" in 2|en|EN|English|english) LOCALE=en ;; *) LOCALE=cn ;; esac
+fi
+
+say() { if [[ "$LOCALE" == en ]]; then echo "$2"; else echo "$1"; fi; }
+step() { echo; echo "== $* =="; }
+
+if [[ "${EUID:-$(id -u)}" -eq 0 && -z "${SUDO_USER:-}" ]]; then
+  echo "Please run this script as a normal user (not root); it calls sudo when needed."
+  exit 1
+fi
+
+case "$OSTYPE" in
+  darwin*) OS=macos ;;
+  linux*)  OS=linux ;;
+  *) echo "Unsupported OS: $OSTYPE"; exit 1 ;;
+esac
+step "$(say '检测到系统' 'Detected OS'): $OS ($(uname -m))"
+
+# ------------------------------------------------------------
+# 0. Dependency bootstrap: curl, Python 3, Node.js >= 20
+# ------------------------------------------------------------
+ensure_curl() {
+  command -v curl >/dev/null 2>&1 && return 0
+  say "未找到 curl，尝试安装…" "curl not found; installing..."
+  if command -v apt-get >/dev/null 2>&1; then
+    sudo apt-get update && sudo apt-get install -y curl ca-certificates
+  else
+    echo "curl is required. Please install curl and re-run."; exit 1
+  fi
 }
 
-
-# ============================================================
-# 主函数
-# ============================================================
-
-main() {
-    echo ""
-    echo "=========================================="
-    if [[ "$LANG" == "en" ]]; then
-        echo "  RClaw Installation Script"
+ensure_python() {
+  if command -v python3 >/dev/null 2>&1 && python3 -m venv --help >/dev/null 2>&1; then
+    echo "Python: $(python3 --version 2>&1)"; return 0
+  fi
+  step "$(say '安装 Python 3' 'Installing Python 3')"
+  if [[ "$OS" == macos ]]; then
+    if command -v brew >/dev/null 2>&1; then
+      brew install python
     else
-        echo "  RClaw 安装脚本"
+      local ver="3.12.10" pkg="/tmp/rclaw-python.pkg"
+      echo "Downloading Python $ver for macOS from python.org..."
+      curl -fL --retry 3 -o "$pkg" "https://www.python.org/ftp/python/$ver/python-$ver-macos11.pkg"
+      sudo installer -pkg "$pkg" -target /
+      rm -f "$pkg"
+      export PATH="/Library/Frameworks/Python.framework/Versions/3.12/bin:$PATH"
     fi
-    echo "=========================================="
-    echo ""
-    
-    # 1. 检测操作系统
-    detect_os
-    
-    # 2. 检查是否已完整安装（状态文件 + 容器命令 + 容器服务 + 镜像）
-    if check_installed; then
-        exit 0
-    fi
-    
-    # 3. 安装容器运行时
-    if [[ "$OS" == "macos" ]]; then
-        install_macos_container
-    elif [[ "$OS" == "linux" ]]; then
-        install_linux_docker
-    fi
-    
-    # 4. 加载容器镜像
-    load_container_image
-    
-    # 5. 生成状态文件
-    write_install_status
-    
-    # 6. 输出完成信息
-    echo ""
-    echo "=========================================="
-    echo -e "${GREEN}[INFO] $(get_message install_complete_title)${NC}"
-    echo "=========================================="
-    echo "  $(get_message install_complete_status "$INSTALL_STATUS_FILE")"
-    echo ""
-    echo "  $(get_message install_complete_next)"
-    echo "=========================================="
+  elif command -v apt-get >/dev/null 2>&1; then
+    sudo apt-get update && sudo apt-get install -y python3 python3-venv python3-pip
+  elif command -v dnf >/dev/null 2>&1; then
+    sudo dnf install -y python3 python3-pip
+  else
+    echo "Python 3 not found. Please install Python 3 and re-run."; exit 1
+  fi
+  command -v python3 >/dev/null 2>&1 || { echo "Python 3 installation failed"; exit 1; }
+  echo "Python: $(python3 --version 2>&1)"
 }
 
+ensure_node() {
+  local major=0
+  if command -v node >/dev/null 2>&1; then major="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"; fi
+  if [[ "$major" =~ ^[0-9]+$ ]] && (( major >= 20 )); then
+    echo "Node.js: $(node -v)"; return 0
+  fi
+  local node_os node_arch
+  case "$OS" in linux) node_os=linux ;; macos) node_os=darwin ;; esac
+  case "$(uname -m)" in x86_64|amd64) node_arch=x64 ;; arm64|aarch64) node_arch=arm64 ;; armv7l|armv7) node_arch=armv7l ;; *) echo "Unsupported architecture for Node.js: $(uname -m)"; exit 1 ;; esac
 
-# ============================================================
-# 执行主函数
-# ============================================================
+  local bundled="$ROOT/runtime/node-${node_os}-${node_arch}/bin/node"
+  if [[ -x "$bundled" ]] && (( "$("$bundled" -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)" >= 20 )); then
+    export PATH="$ROOT/runtime/node-${node_os}-${node_arch}/bin:$PATH"
+    echo "Node.js: $("$bundled" -v) (bundled runtime)"; return 0
+  fi
 
-main "$@"
+  step "$(say '下载 Node.js 22 LTS' 'Downloading Node.js 22 LTS')"
+  local sums file expected tmp actual dirname
+  sums="$(curl -fsSL --retry 3 https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt)" || { echo "Could not download Node checksums"; exit 1; }
+  file="$(printf '%s\n' "$sums" | awk '{print $2}' | grep -E "^node-v[0-9.]+-${node_os}-${node_arch}\\.tar\\.gz$" | head -1)"
+  [[ -n "$file" ]] || { echo "Could not find Node.js 22 build for $node_os-$node_arch"; exit 1; }
+  expected="$(printf '%s\n' "$sums" | awk -v f="$file" '$2 == f {print $1; exit}')"
+  tmp="$ROOT/.rclaw-node.tar.gz"
+  curl -fL --retry 3 -o "$tmp" "https://nodejs.org/dist/latest-v22.x/$file"
+  if command -v sha256sum >/dev/null 2>&1; then actual="$(sha256sum "$tmp" | awk '{print $1}')"; else actual="$(shasum -a 256 "$tmp" | awk '{print $1}')"; fi
+  if [[ "$actual" != "$expected" ]]; then echo "Node.js checksum mismatch"; rm -f "$tmp"; exit 1; fi
+  mkdir -p "$ROOT/runtime"
+  tar -xzf "$tmp" -C "$ROOT/runtime"
+  rm -f "$tmp"
+  dirname="${file%.tar.gz}"
+  export PATH="$ROOT/runtime/$dirname/bin:$PATH"
+  echo "Node.js: $(node -v)"
+}
+
+step "$(say '检查运行依赖' 'Checking runtime dependencies')"
+ensure_curl
+ensure_python
+ensure_node
+
+# Download the hidden runtime assets from the official website unless they
+# are already present locally (e.g. a full offline bundle was extracted).
+fetch_installer_assets() {
+  if [[ "$OS" == linux ]]; then platform=linux; else platform=macos; fi
+  local missing=0
+  [[ -f agentcontainerInstaller/docker-29.4.1.tgz || "$OS" == macos ]] || missing=1
+  [[ -f container/node-24-bookworm-slim.tar ]] || missing=1
+  if [[ "$OS" == macos ]]; then
+    [[ -f agentcontainerInstaller/container-installer-signed.pkg ]] || missing=1
+    [[ -f agentcontainerInstaller/vmlinux-6.18.15-186 ]] || missing=1
+    [[ -d agentcontainerInstaller/com.apple.container ]] || missing=1
+  fi
+  [[ "$missing" == 1 ]] || { echo "Local installer assets present; skipping download."; return 0; }
+
+  local site="${RCLAW_SITE_URL:-https://rclaw.me}"
+  command -v curl >/dev/null 2>&1 || { echo "curl is required to download installer assets."; exit 1; }
+  command -v python3 >/dev/null 2>&1 || { echo "python3 is required to read installer asset metadata."; exit 1; }
+  local meta url sha
+  meta="$(curl -fsSL "$site/api/installer-assets?platform=$platform")" || { echo "No installer asset is published for $platform on $site"; exit 1; }
+  url="$(printf '%s' "$meta" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("url") or "")')"
+  sha="$(printf '%s' "$meta" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("sha256") or "")')"
+  [[ -n "$url" && -n "$sha" ]] || { echo "Installer asset metadata is incomplete."; exit 1; }
+  local tmp="$ROOT/.rclaw-installer-asset.tar.gz"
+  echo "Downloading installer assets: $url"
+  curl -fL --retry 3 -o "$tmp" "$url"
+  local actual=""
+  if command -v sha256sum >/dev/null 2>&1; then actual="$(sha256sum "$tmp" | awk '{print $1}')"; else actual="$(shasum -a 256 "$tmp" | awk '{print $1}')"; fi
+  if [[ "$actual" != "$sha" ]]; then echo "SHA256 mismatch for installer assets (expected $sha, got $actual)"; rm -f "$tmp"; exit 1; fi
+  tar -xzf "$tmp" -C "$ROOT"
+  rm -f "$tmp"
+  echo "Installer assets downloaded and verified."
+}
+step "$(say '准备官网安装资源包' 'Preparing installer assets from rclaw.me')"
+fetch_installer_assets
+
+# ------------------------------------------------------------
+# 1. 运行时（旧 installer 负责 Docker / Apple Container + 镜像 load）
+# ------------------------------------------------------------
+if [[ "$SKIP_RUNTIME" != 1 ]]; then
+  step "$(say '安装容器运行时' 'Installing container runtime')"
+  bash "$ROOT/installer-runtime.sh" --lang "$LOCALE"
+fi
+
+# Docker group was just changed in this shell? Re-enter with the group.
+if [[ "$OS" == linux ]] && command -v docker >/dev/null 2>&1 && ! docker info >/dev/null 2>&1; then
+  if id -nG "${USER:-$(id -un)}" 2>/dev/null | grep -qw docker; then
+    say "已加入 docker 组，自动重新进入脚本…" "Added to docker group; re-entering the installer..."
+    reexec_args=("$ROOT/installer.sh" --lang "$LOCALE" --skip-runtime)
+    [[ "$SKIP_DEPS" == 1 ]] && reexec_args+=(--skip-deps)
+    [[ "$SKIP_BUILD" == 1 ]] && reexec_args+=(--skip-build)
+    exec sg docker -c "$(printf '%q ' "${reexec_args[@]}")"
+  else
+    echo "Docker is not accessible. Add the user to the docker group and re-login."; exit 1
+  fi
+fi
+if [[ "$OS" == linux ]] && ! docker info >/dev/null 2>&1; then
+  echo "Docker is not accessible after runtime installation."; exit 1
+fi
+
+# ------------------------------------------------------------
+# 2. Browser and CJK fonts
+# ------------------------------------------------------------
+if [[ "$SKIP_DEPS" != 1 ]]; then
+  step "$(say '安装 Google Chrome 与中文字体' 'Installing Google Chrome and CJK fonts')"
+  if [[ "$OS" == linux ]]; then
+    if command -v apt-get >/dev/null 2>&1; then
+      sudo apt-get update
+      sudo apt-get install -y ca-certificates curl gnupg fonts-noto-cjk
+      if ! command -v google-chrome-stable >/dev/null 2>&1 && ! command -v google-chrome >/dev/null 2>&1; then
+        if [[ "$(uname -m)" == x86_64 ]]; then
+          tmp_deb="$(mktemp --suffix=.deb)"
+          curl -fL -o "$tmp_deb" https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+          sudo apt-get install -y "$tmp_deb" || echo "Warning: Chrome install failed; browser tools need Chrome."
+          rm -f "$tmp_deb"
+        else
+          echo "Warning: Google Chrome package for this architecture must be installed manually."
+        fi
+      fi
+    else
+      echo "Warning: apt-get not found. Install Google Chrome and CJK fonts manually."
+    fi
+  else
+    if [[ ! -d "/Applications/Google Chrome.app" && ! -d "$HOME/Applications/Google Chrome.app" ]]; then
+      echo
+      echo "⚠️  macOS: 请自行安装 Google Chrome（浏览器工具需要它）: https://www.google.com/chrome/"
+      say "安装完成后按回车继续…" "Install it, then press Enter to continue..."
+      read -r _ || true
+    fi
+  fi
+fi
+
+# ------------------------------------------------------------
+# 3. API Key
+# ------------------------------------------------------------
+step "$(say '配置阿里云百炼 API Key' 'Configure the Alibaba Cloud Bailian API key')"
+[[ -f .env ]] || cp .env.example .env
+
+# Read a value from .env without printing it.
+get_env_value() { grep -m1 "^$1=" .env 2>/dev/null | cut -d= -f2- || true; }
+set_env_value() {
+  local key="$1" value="$2"
+  RCLAW_ENV_VALUE="$value" python3 - "$key" <<'PY'
+import os, sys
+from pathlib import Path
+key = sys.argv[1]; value = os.environ['RCLAW_ENV_VALUE']
+p = Path('.env'); lines = p.read_text().splitlines()
+found = False
+for i, line in enumerate(lines):
+    if line.strip().startswith(key + '='):
+        lines[i] = key + '=' + value; found = True
+if not found:
+    lines.append(key + '=' + value)
+p.write_text('\n'.join(lines) + '\n')
+PY
+  chmod 600 .env
+}
+
+CURRENT_KEY="${DASHSCOPE_API_KEY:-$(get_env_value DASHSCOPE_API_KEY)}"
+if [[ -z "$CURRENT_KEY" ]]; then
+  echo "阿里云百炼: https://bailian.console.aliyun.com/ → API-KEY 管理"
+  echo "Embedding 和 Vision 共用同一个 Key (sk-...)。输入不会回显。"
+  while [[ -z "${CURRENT_KEY:-}" ]]; do
+    read -r -s -p "DASHSCOPE_API_KEY: " CURRENT_KEY; echo
+    [[ "$CURRENT_KEY" == sk-* && ! "$CURRENT_KEY" =~ [[:space:]] ]] || { echo "Key 必须以 sk- 开头且不含空白"; CURRENT_KEY=""; }
+  done
+  set_env_value DASHSCOPE_API_KEY "$CURRENT_KEY"
+else
+  say "已检测到 DASHSCOPE_API_KEY，将沿用现有值。" "DASHSCOPE_API_KEY found; using the existing value."
+fi
+export DASHSCOPE_API_KEY="$CURRENT_KEY"
+# Do not print the key.
+
+# ------------------------------------------------------------
+# 4. Build everything
+# ------------------------------------------------------------
+if [[ "$SKIP_BUILD" != 1 ]]; then
+  step "$(say '编译 Node / Python 组件' 'Building Node / Python components')"
+  for d in "." "console" "container/agent-runner" "browser-mcp-server/playwright-mcp-main"; do
+    if [[ -f "$d/package.json" ]]; then
+      (cd "$d" && npm install && npm run build)
+    fi
+  done
+  for d in "ModelIPCService" "BrowserIpcMcpService"; do
+    if [[ -d "$d" ]]; then
+      ( cd "$d" && { [[ -x .venv/bin/python ]] || python3 -m venv .venv; } && source .venv/bin/activate && pip install -r requirements.txt && bash $( [[ "$d" == ModelIPCService ]] && echo model-build.sh || echo browser-build.sh ) )
+    fi
+  done
+  step "$(say '生成 LanceDB 模板' 'Generating LanceDB template')"
+  if [[ -x ModelIPCService/.venv/bin/python ]]; then
+    ModelIPCService/.venv/bin/python lancedb_template/initLanceDB.py
+  else
+    python3 lancedb_template/initLanceDB.py
+  fi
+  step "$(say '构建 rclaw-agent 镜像' 'Building rclaw-agent image')"
+  (cd container && ./rebuild-agent.sh --clean --no-cache)
+fi
+
+# ------------------------------------------------------------
+# 5. Domain (Linux: setup-proxy.sh; macOS: not supported by that helper)
+# ------------------------------------------------------------
+CONSOLE_URL=""
+USE_PROXY=0
+MAIN_DOMAIN=""; CONSOLE_DOMAIN=""; EMAIL=""
+if [[ "$OS" == linux ]]; then
+  read -r -p "$(say '有已解析到本机的域名吗？[y/N]: ' 'Do you have a domain pointing to this server? [y/N]: ')" has_domain || true
+  case "${has_domain:-}" in
+    y*|Y*)
+      read -r -p "$(say '主程序域名（如 api.example.com）: ' 'Main service domain (e.g. api.example.com): ')" MAIN_DOMAIN
+      read -r -p "$(say '中台域名（如 console.example.com）: ' 'Console domain (e.g. console.example.com): ')" CONSOLE_DOMAIN
+      read -r -p "$(say 'Let'\''s Encrypt 邮箱: ' 'Let'\''s Encrypt email: ')" EMAIL
+      if [[ -n "$MAIN_DOMAIN" && -n "$CONSOLE_DOMAIN" && -n "$EMAIL" ]]; then USE_PROXY=1; fi
+      ;;
+  esac
+fi
+
+# ------------------------------------------------------------
+# 6. Start services
+# ------------------------------------------------------------
+step "$(say '配置并启动服务' 'Configuring and starting services')"
+if [[ "$OS" == linux ]]; then
+  if [[ "$USE_PROXY" == 1 ]]; then
+    sudo "$ROOT/setup-service.sh" --start-main
+    sudo "$ROOT/setup-proxy.sh" --main "$MAIN_DOMAIN" --console "$CONSOLE_DOMAIN" --email "$EMAIL"
+    CONSOLE_URL="https://$CONSOLE_DOMAIN/"
+  else
+    sudo "$ROOT/setup-service.sh" --start-main
+    HOST_IP="$(hostname -I 2>/dev/null | awk '{print $1}' || true)"
+    CONSOLE_URL="http://${HOST_IP:-<server-ip>}:8443/"
+  fi
+else
+  # macOS: LaunchAgents start at login and immediately (no systemd).
+  LA="$HOME/Library/LaunchAgents"; mkdir -p "$LA" "$ROOT/logs"
+  NODE_BIN="$(command -v node || true)"
+  if [[ -z "$NODE_BIN" ]]; then echo "node not found in PATH"; exit 1; fi
+  write_agent() {
+    local label="$1" wd="$2" script="$3" out="$4"
+    local plist="$LA/$label.plist"
+    python3 - "$plist" "$label" "$wd" "$script" "$out" "$NODE_BIN" <<'PY'
+import plistlib, sys
+plist, label, wd, script, out, node = sys.argv[1:]
+dict_ = {'Label': label, 'WorkingDirectory': wd, 'RunAtLoad': True,
+         'ProgramArguments': ['/bin/bash', '-lc', f'cd "{wd}" && exec "{node}" {script} >> "{out}" 2>&1'],
+         'StandardOutPath': out, 'StandardErrorPath': out}
+with open(plist, 'wb') as f: plistlib.dump(dict_, f)
+PY
+    launchctl bootout "gui/$(id -u)" "$plist" 2>/dev/null || true
+    launchctl bootstrap "gui/$(id -u)" "$plist"
+  }
+  write_agent com.rclaw.main "$ROOT" 'dist/index.js' "$ROOT/logs/launchd-main.log"
+  write_agent com.rclaw.console "$ROOT/console" 'dist/server.js' "$ROOT/logs/launchd-console.log"
+  IP="$(ipconfig getifaddr en0 2>/dev/null || true)"
+  CONSOLE_URL="http://${IP:-<server-ip>}:8443/"
+  echo "macOS service helper uses launchd: ~/Library/LaunchAgents/com.rclaw.{main,console}.plist"
+fi
+
+# ------------------------------------------------------------
+# 7. Wait for the bootstrap invite and print it
+# ------------------------------------------------------------
+step "$(say '等待主程序生成初始化邀请码' 'Waiting for the bootstrap invite code')"
+INVITE="$ROOT/store/initial-admin-invite.txt"
+for _ in $(seq 1 60); do [[ -f "$INVITE" ]] && break; sleep 1; done
+echo
+echo "============================================================"
+say "RClaw 安装完成" "RClaw installation complete"
+echo "  中台 / Console : $CONSOLE_URL"
+if [[ -s "$INVITE" ]]; then
+  echo "  初始邀请码 / Bootstrap invite: $(cat "$INVITE")"
+  say "  用这个邀请码在 RClaw Connector 注册第一个账号，之后用该账号登录中台。" "  Register the first account in RClaw Connector with this code, then sign in to the console."
+else
+  say "  未找到初始化邀请码：可能已经初始化过（已有用户），或主程序还没就绪。" "  Bootstrap invite not found: the instance may already be initialized, or the main service is not ready yet."
+  echo "  $INVITE"
+fi
+echo "============================================================"

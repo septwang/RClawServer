@@ -1,0 +1,12 @@
+{
+  "name": "create_registration_invite",
+  "description": "Create a one-time RClaw account registration invite code (main Agent only, note required).",
+  "usage": "Call with a non-empty note. For another account's Agent the tool blocks while the main account owner confirms in the invite authorization card.",
+  "parameters": [
+    { "name": "note", "type": "string", "required": true, "description": "Who or what this invite code is for (1-100 chars)" }
+  ],
+  "scenarios": "A user or Agent needs a registration invite code for a new RClaw account",
+  "notes": "Only the main Agent can use it. Same-account Agents are direct; other-account Agent requests require owner approval. The code is shown only once and expires in 24h.",
+  "example": { "note": "给小明注册用" },
+  "tags": ["account", "invite", "registration"]
+}

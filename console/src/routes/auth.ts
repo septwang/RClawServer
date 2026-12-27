@@ -5,7 +5,7 @@
  *
  * 挂载：/api/auth   （登录、登出公开；/me 需登录）
  *
- * 三种角色都用这一套登录，前端拿到 role 后各自跳到自己的页面。
+ * 只有拥有主 Agent 的主账号可以登录中台。
  */
 
 import { Router } from 'express';
@@ -16,12 +16,13 @@ import {
   clientIp,
   login,
   requireAuth,
+  requireRole,
   setSessionCookie,
   signSession,
 } from '../auth.js';
-import { getDb, writeAudit } from '../db.js';
-import { getAccountDb } from '../account-db.js';
-import { getCompany } from '../company.js';
+import { writeAudit } from '../db.js';
+import { getAppAccountDb } from '../appAccountDb.js';
+import { revokeMainSessions } from '../instance.js';
 
 const router = Router();
 
@@ -44,15 +45,7 @@ router.post('/login', (req, res) => {
 
   setSessionCookie(res, signSession(result.user));
 
-  const company = getCompany();
-  res.json({
-    // mustChangePassword=true 时，前端会弹一个不可关闭的弹窗强制改密码
-    mustChangePassword: !!result.mustChangePassword,
-    user: {
-      ...result.user,
-      companyName: company?.name ?? null,
-    },
-  });
+  res.json({ user: result.user });
 });
 
 /** POST /api/auth/logout */
@@ -73,10 +66,9 @@ router.post('/logout', (req, res) => {
 router.get('/me', requireAuth, (req, res) => {
   const user = req.user!;
 
-  // ⚠️ 账号在**账号库**（与主程序共用），不在业务库
-  const row = getAccountDb()
+  const row = getAppAccountDb()
     .prepare(
-      `SELECT name, status, last_login_at, must_change_password
+      `SELECT name, status, last_login_at, is_instance_admin
        FROM users WHERE id = ?`,
     )
     .get(user.id) as
@@ -84,7 +76,7 @@ router.get('/me', requireAuth, (req, res) => {
         name: string | null;
         status: string;
         last_login_at: number | null;
-        must_change_password: number;
+        is_instance_admin: number;
       }
     | undefined;
 
@@ -96,18 +88,18 @@ router.get('/me', requireAuth, (req, res) => {
     res.status(403).json({ error: '该账号已被停用' });
     return;
   }
+  if (!row.is_instance_admin) {
+    res.status(403).json({ error: '只有拥有主 Agent 的主账号可以登录中台' });
+    return;
+  }
 
-  const company = getCompany();
   res.json({
     user: {
       ...user,
       name: row.name,
       status: row.status,
       lastLoginAt: row.last_login_at ?? null,
-      companyName: company?.name ?? null,
-      // 超管永不强制改密（密码来自环境变量）
-      mustChangePassword:
-        user.role !== 'super_admin' && !!row.must_change_password,
+      mustChangePassword: false,
     },
   });
 });
@@ -117,7 +109,7 @@ router.get('/me', requireAuth, (req, res) => {
  * body: { name: string }
  * 任意已登录账号可修改自己的显示姓名（登录仍用邮箱）。
  */
-router.post('/name', requireAuth, (req, res) => {
+router.post('/name', requireAuth, requireRole('owner'), (req, res) => {
   const user = req.user!;
   const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
   if (!name) {
@@ -128,7 +120,7 @@ router.post('/name', requireAuth, (req, res) => {
     res.status(400).json({ error: '姓名不能超过 50 个字符' });
     return;
   }
-  const result = getAccountDb().prepare('UPDATE users SET name = ? WHERE id = ?').run(name, user.id);
+  const result = getAppAccountDb().prepare('UPDATE users SET name = ? WHERE id = ?').run(name, user.id);
   if (!result.changes) {
     res.status(404).json({ error: '账号不存在' });
     return;
@@ -149,12 +141,11 @@ router.post('/name', requireAuth, (req, res) => {
  * 三种角色都能调，但**超级管理员会被拒**（密码由环境变量管理）。
  * 改成功后清掉 must_change_password，前端弹窗随之关闭。
  */
-router.post('/change-password', requireAuth, (req, res) => {
+router.post('/change-password', requireAuth, requireRole('owner'), async (req, res) => {
   const user = req.user!;
 
   const result = changeOwnPassword(
     user.id,
-    user.role,
     String(req.body?.oldPassword ?? ''),
     String(req.body?.newPassword ?? ''),
   );
@@ -176,7 +167,11 @@ router.post('/change-password', requireAuth, (req, res) => {
     ip: clientIp(req),
   });
 
-  res.json({ ok: true, message: '密码已修改' });
+  const revoked = await revokeMainSessions(user.id);
+  if (!revoked) console.error('[auth.password.change] main session revoke failed:', user.id);
+
+  clearSessionCookie(res);
+  res.json({ ok: true, message: '密码已修改，请重新登录' });
 });
 
 export default router;

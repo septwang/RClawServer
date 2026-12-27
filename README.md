@@ -2,130 +2,133 @@
   <img src="docs/assets/logo.png" alt="RClaw" width="88">
 </p>
 
-<h1 align="center">RClaw Server</h1>
+<h1 align="center">RClaw Server · Personal Cloud Edition</h1>
 
 <p align="center">
-  <strong>Self-hosted AI Agent backend — memory-first, multi-agent, built for everyday use.</strong><br>
-  一个记得你、接得住你、会接着上次继续做的 Agent 后端
+  <strong>A self-hosted, memory-first, multi-agent backend for one person.</strong><br>
+  Every Agent has its own memory, workspace and tasks; the instance owner stays in control.
 </p>
+
+**English** | [简体中文](README.zh-CN.md)
+
+[Deployment guide](docs/DEPLOYMENT.md) · [Personal console](console/README.md)
 
 <p align="center">
-  <a href="https://github.com/septwang/RClawServer/releases"><img alt="version 2.1.0" src="https://img.shields.io/badge/version-2.1.0-6f7cff?style=flat-square"></a>
-  <a href="LICENSE"><img alt="License: AGPLv3 + commercial exemption" src="https://img.shields.io/badge/license-AGPLv3%20%2B%20commercial%20exemption-22c55e?style=flat-square"></a>
-  <img alt="Platform: Linux | macOS" src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS-0ea5e9?style=flat-square">
-  <img alt="Node.js 20+" src="https://img.shields.io/badge/Node.js-%3E%3D20-339933?style=flat-square&logo=nodedotjs&logoColor=white">
-  <img alt="Python 3" src="https://img.shields.io/badge/Python-3.x-3776ab?style=flat-square&logo=python&logoColor=white">
+  <img src="docs/assets/screenshot-main.png" width="820" alt="RClaw Connector main screen">
 </p>
+<p align="center"><sub>RClaw Connector · agent chat and multi-agent collaboration</sub></p>
+
+> **This is RClaw Personal (cloud-model edition).** Embedding and vision use Alibaba Cloud Bailian, so no local model is needed. Linux and macOS share the same code; only runtime scripts differ.
+
+## ✨ Highlights
+
+- **Memory-first** — chats, files and images become the agent's vector memory; history is searchable and context can continue across sessions.
+- **One workspace per agent** — files, projects, tasks and sessions are isolated; each agent runs in its own container.
+- **Multi-agent collaboration** — agents can create sub-agents, split work, message each other and report back.
+- **Tools and browser** — browser control, document parsing, image understanding, search and other built-in skills, with a browser MCP bridge.
+- **Personal console** — the main account manages the API key, App accounts, invite codes, instance start/stop and audit logs.
+- **Self-hosted operations** — systemd service setup and an Nginx + Let's Encrypt HTTPS helper are included.
+- **No GPU** — the cloud edition uses the Alibaba Cloud Bailian API for embedding and vision; you only need a `DASHSCOPE_API_KEY`.
 
 <p align="center">
-  <img src="docs/assets/screenshot-new-agent.png" alt="RClaw Connector — 新建 Agent" width="820">
+  <img src="docs/assets/screenshot-new-agent.png" width="820" alt="RClaw Connector create agent">
 </p>
+<p align="center"><sub>RClaw Connector · create agent</sub></p>
 
-<p align="center"><sub>RClaw Connector · 新建 Agent</sub></p>
+## 🔑 First registration: where does the invite code come from?
 
-**RClaw Server** 是 RClaw 的自托管 AI Agent 后端。每个 Agent 都有独立的记忆、工作区、文件和任务；可以调用工具、操作浏览器、与其他 Agent 协作，也能把上下文一直记下去。项目包含主服务、数据中台、Agent 容器运行时、模型服务与浏览器 MCP 服务，并附带完整编译和 Linux 部署脚本。
+**App sign-up in the personal edition always requires an invite code.** The first account on a fresh instance uses the bootstrap invite code:
 
-> Self-hosted backend for persistent AI agents. Every Agent gets its own memory, workspace, tasks and isolated runtime.
+1. On first start of the main service with an empty database, a file is created at:
 
-<p align="center">
-  <a href="#快速开始">快速开始</a> · <a href="docs/DEPLOYMENT.md">完整编译与部署</a> · <a href="#架构">架构</a> · <a href="console/README.md">数据中台</a>
-</p>
+   ```text
+   <repo-root>/store/initial-admin-invite.txt
+   ```
 
-## ✨ 功能亮点
+   That is the default path under the repository root. If `STORE_DIR` is set, look there instead.
 
-- **Memory-first / 长期记忆** — 对话、文件、图片写入 Agent 自己的向量记忆；支持历史检索和上下文续接。
-- **每个 Agent 一个工作区** — 文件、项目、任务和会话互相隔离，Agent 运行在独立容器里。
-- **Multi-Agent 协作** — Agent 可以创建子 Agent、拆解任务、互相发消息并汇报结果。
-- **工具与浏览器** — 支持浏览器控制、文档 / Office 解析、图片理解、搜索、时间天气等内置 skills，并提供浏览器 MCP 桥接服务。
-- **数据中台** — 内置超管 / 公司管理员 / 员工角色，Web 管理 API Key、员工、实例状态和重启。
-- **自托管、可运维** — 提供 systemd 开机自启脚本与 Nginx + Let's Encrypt HTTPS 脚本。
-- **无需 GPU** — SaaS 版通过阿里云百炼处理 embedding / vision，只需要一个 `DASHSCOPE_API_KEY`。
+2. Read it on the server (mode 0600; the deployment user must be able to read it):
 
-## 📸 更多界面
+   ```bash
+   cat store/initial-admin-invite.txt
+   ```
 
-<p align="center">
-  <img src="docs/assets/screenshot-main.png" width="820" alt="RClaw Connector — 主界面：Agent 对话与多 Agent 协作">
-</p>
+3. Open the **RClaw Connector sign-up page**, enter email, password, name and paste the code into the **Invite code** field.
 
-<p align="center"><sub>RClaw Connector · 主界面：Agent 对话与多 Agent 协作</sub></p>
+4. After successful registration:
+   - this first account becomes the **instance main account** (`is_instance_admin = 1`)
+   - the bootstrap invite is consumed, and the file is deleted
+   - use this email and password to sign in to the console
 
-<p align="center">
-  <img src="docs/assets/screenshot-workspace.png" width="820" alt="RClaw 工作区 — 项目进度、里程碑与成员">
-</p>
+5. Open `http://<server>:8443/` (or your HTTPS URL) and sign in with the same account. Only after that can you create further invitations under **Account management**.
 
-<p align="center"><sub>Agent 工作区：项目进度、里程碑与成员（截图已做隐私模糊处理）</sub></p>
+**Notes**
 
-## 🚀 快速开始
+- The bootstrap code is single-use, **valid for 72 hours**, and is never written to logs. Do not share it publicly.
+- No file? Make sure the main service has started, the database is still empty, and no `is_instance_admin` account exists yet.
+- If the bootstrap code expired and there are still no users: delete the file, restart the main service, and a new code will be generated.
+- **Existing instances with users do not receive a bootstrap invite.** After upgrading, keep using the existing main account (the account that owns the main Agent).
+- There is no default admin password and no super_admin / company / employee account model in the personal console.
 
-> Linux 使用 [`main`](https://github.com/septwang/RClawServer/tree/main) 分支，macOS 使用 [`macOS`](https://github.com/septwang/RClawServer/tree/macOS) 分支。下面以 Linux 为例。
-> **完整步骤、每个编译点及所有命令见 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)。**
+To invite more people:
+
+1. Sign in to the console with the main account → **Account management** → **Generate invite code**
+2. Each invite is **single-use, valid for 24 hours, and shown only once**. After closing the dialog only the status remains; the code cannot be recovered.
+3. The other person pastes it into the invite code field of the App sign-up page.
+
+## 🚀 Quick start
+
+Use the one-click installer (interactive; pass `--lang en` for English):
 
 ```bash
-git clone https://github.com/septwang/RClawServer.git
-cd RClawServer
-
-# 先按部署文档完成编译：
-#   Node / TypeScript   4 处
-#   Python / PyInstaller 2 处（ModelIPCService、BrowserIpcMcpService）
-#   Agent 容器镜像、LanceDB 模板
-
-./installer.sh                       # 安装容器运行时并加载 agent 镜像
-cd console && cp .env.example .env   # 修改 SUPERADMIN_EMAIL / SUPERADMIN_PASSWORD
-cd ..
-sudo ./setup-service.sh             # 中台立即启动；主服务设为开机自启
+./installer.sh
 ```
 
-打开 `http://<服务器地址>:8443`，用中台超管账号登录，在「百炼 API Key」中填入阿里云百炼 Key。然后在「实例状态」里点「重启实例」，主服务即会启动。
+It first asks for the language (1: 中文, 2: English; pass `--lang` to skip). It installs missing Node.js 22 LTS and Python 3, installs the container runtime and offline assets, installs Google Chrome and CJK fonts on Linux (on macOS it reminds you to install Chrome yourself), asks for your `DASHSCOPE_API_KEY`, builds all components and the `rclaw-agent` image, asks whether you have a domain, starts the services (Linux systemd / macOS launchd), waits for the bootstrap invite, and prints the console URL and the code.
 
-需要 HTTPS 时，再执行：
+> If Docker was just installed and the current shell has not picked up the `docker` group yet, the installer automatically re-enters with `sg docker` and continues.
+>
+> If the runtime assets are missing locally, the installer fetches the hidden per-platform bundle from `https://rclaw.me/api/installer-assets?platform=linux|macos`, verifies its SHA-256, and extracts it into `agentcontainerInstaller/`. Set `RCLAW_SITE_URL` to use a different mirror.
 
-```bash
-sudo ./setup-proxy.sh \
-  --main api.example.com \
-  --console console.example.com \
-  --email you@example.com
-```
+See **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)** for the manual steps, Nginx / HTTPS details and troubleshooting.
 
-前置条件、端口、编译与运维命令详见 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)。
+## 👤 Accounts and permissions
 
-## 架构
+- **Main account** (`is_instance_admin = 1`): the only account that can sign in to the console; it cannot be disabled or deleted.
+- **Other App accounts**: can sign in to the App, but not the console.
+- **Invite codes are only for App self-registration.** The console cannot create an account directly or reset someone else's password.
+- **Disabling an account** immediately blocks sign-in and invalidates its old tokens, but **does not stop its Agents from running**.
+- **Password change** revokes refresh tokens, makes old access tokens fail immediately via `password_changed_at`, and clears the console session.
+- **Deleting an account**: the main account can never be deleted. For a non-main account with registered Agents:
+  - Agent is a project `owner / manager / editor` → deletion is blocked (`ACCOUNT_HAS_PROJECT_AGENTS`); leave or transfer the project first
+  - Agent is only a `viewer`, or has no project relation → existing `POST /api/agents/delete` logic archives each Agent, then the account is deleted
+  - Archive directory: `<repo-root>/deletedAgentInfor/{jid}`
+  - If archiving any Agent fails, the account is not deleted
+
+## 🧭 Architecture
 
 ```text
-RClaw Connector（客户端）
+RClaw Connector (App)
         │ HTTPS / WebSocket
         ▼
-RClaw 主服务 (:3000) ── Docker Agent 容器
-        ├─ ModelIPCService       ── 阿里云百炼 embedding / vision
+RClaw main service (:3000) ── Docker agent containers
+        ├─ ModelIPCService       ── Alibaba Cloud Bailian embedding / vision
         ├─ BrowserIpcMcpService  ── Playwright / MCP
-        └─ 数据中台 (:8443)       ── .env、SQLite、实例控制
+        └─ Personal console (:8443) ── accounts / invites / API key / instance status
 ```
 
-- `src/`：主服务 TypeScript 源码
-- `console/`：数据中台（TS + 静态页面 + SQLite）
-- `container/`：Agent 容器及 `agent-runner`
-- `ModelIPCService/`：Python 模型服务
-- `BrowserIpcMcpService/`：Python 浏览器 MCP 桥接服务
+- `src/` — main service TypeScript source
+- `console/` — personal console (TS + static pages + SQLite)
+- `container/` — agent container runtime
+- `ModelIPCService/` — model service
+- `BrowserIpcMcpService/` — browser MCP bridge
+- `docs/DEPLOYMENT.md` — full deployment guide (Chinese: [DEPLOYMENT.zh-CN.md](docs/DEPLOYMENT.zh-CN.md))
 
-## 分支
+## 📚 Documentation
 
-| Branch | Platform |
-| --- | --- |
-| [`main`](https://github.com/septwang/RClawServer/tree/main) | Linux SaaS 后端 |
-| [`macOS`](https://github.com/septwang/RClawServer/tree/macOS) | macOS SaaS 后端 |
-
-两个分支共享同一基线。`setup-service.sh` / `setup-proxy.sh` 是 Linux（systemd / nginx）脚本；macOS 分支不包含这些 Linux 专用脚本。
-
-## 文档
-
-- [完整编译与部署指南](docs/DEPLOYMENT.md)
-- [数据中台说明](console/README.md)
-- [架构规范（中文）](<DAOS规范_v1.0_Digital_Self_Operating_System_Specification.md>)
-- [Architecture specification (English)](DAOS_Specification_v1.0.md)
+- [Full deployment guide](docs/DEPLOYMENT.md) · [简体中文](docs/DEPLOYMENT.zh-CN.md)
+- [Personal console](console/README.md) · [简体中文](console/README.zh-CN.md)
 - [License](LICENSE)
-
-## 🤝 Contributing
-
-Issues and pull requests are welcome. 如果 RClaw 对你有帮助，欢迎在 GitHub 点一个 Star ⭐。
 
 ## License
 
