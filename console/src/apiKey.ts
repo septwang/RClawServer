@@ -1,17 +1,15 @@
 /**
  * ============================================================
- * apiKey.ts - 更换百炼 API Key（超管与公司管理员共用）
+ * apiKey.ts - 更换百炼 API Key（个人中台使用）
  * ============================================================
  *
  * 为什么单独抽出来：
- *   超管和公司管理员**都能**改这个 Key，只是入口不同：
- *     /api/admin/company/api-key    （super_admin）
- *     /api/company/api-key          （company_admin）
+ *   个人中台只保留一个入口：
+ *  *     /api/console/api-key
  *   校验规则、写 .env 的动作、审计内容完全一样，
  *   抽成一个函数就不会出现"两处规则不一致"的经典问题。
  *
- * 为什么超管也要能改：
- *   首次部署时公司管理员还不存在，配置 API Key 这件事必须有人能做，
+ * 个人版由主账号直接管理 API Key。
  *   否则装完是个空壳，得先建管理员再让他登录改 Key，多绕一圈。
  *
  * API Key 的真身是 <项目根>/.env 的 DASHSCOPE_API_KEY ——
@@ -36,7 +34,7 @@ export interface ApiKeyUpdateResult {
  * 校验并写入 API Key
  *
  * @param actorId   操作者 user id（用于审计）
- * @param actorRole 操作者角色（记进审计，便于分清是超管还是公司管理员改的）
+ * @param actorRole 操作者角色（记进审计）
  */
 export function updateApiKey(params: {
   apiKey: unknown;

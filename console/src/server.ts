@@ -26,19 +26,12 @@ import path from 'path';
 import express from 'express';
 import cookieParser from 'cookie-parser';
 
-import { config, ensureInternalKey } from './config.js';
-import { initAccountOnly, seedSuperadmin, DB_PATH } from './db.js';
-import { bindOrphanAgentsToSuperadmin } from './mp-agent.js';
+import { config } from './config.js';
+import { initDb, DB_PATH } from './db.js';
 import { requireAuth, requireRole } from './auth.js';
-import { requireConsoleSession, requirePrincipal } from './mp-agent.js';
 import authRouter from './routes/auth.js';
-import superadminRouter from './routes/superadmin.js';
-import companyRouter from './routes/company.js';
-import employeeRouter from './routes/employee.js';
+import consoleRouter from './routes/console.js';
 import instanceRouter from './routes/instance.js';
-import mpAgentsRouter from './routes/mp-agents.js';
-import mpObservabilityRouter from './routes/mp-observability.js';
-import mpInternalRouter from './routes/mp-internal.js';
 
 const PUBLIC_DIR = path.join(config.paths.consoleDir, 'public');
 
@@ -46,17 +39,7 @@ function main(): void {
   // ----------------------------------------------------------
   // 1. 数据层
   // ----------------------------------------------------------
-  // 基座没有业务表：只初始化账号库，不创建 console.db
-  initAccountOnly();
-  seedSuperadmin();
-  // 主程序 ↔ 中台的共享密钥：没配就自动生成并写进两边 .env
-  ensureInternalKey();
-  // ⚠️ 基座没有业务表：账号 / 令牌 / 设置 / 审计 都在账号库（local-users.db），
-  //    mp_agent_token 等三张表由 account-db.ts 的 ensureSchema 建好。
-
-  // P2：接口权限生效前，把没归属账号的 Agent 令牌先绑到超管，避免现有 Agent 全挂
-  const bound = bindOrphanAgentsToSuperadmin();
-  if (bound) console.log(`[账号] 已把 ${bound} 个未归属的 Agent 令牌绑到超管`);
+  initDb();
 
   // ----------------------------------------------------------
   // 2. 应用
@@ -93,84 +76,20 @@ function main(): void {
     res.redirect('/login.html');
   });
 
+  // 旧地址兼容（个人版首页原名 company.html）
+  app.get('/company.html', (_req, res) => {
+    res.redirect('/console.html');
+  });
+
   // ----------------------------------------------------------
   // 5. 接口
   // ----------------------------------------------------------
   // ============================================================
-  // 权限边界（本服务最关键的约束，改这里要格外小心）
+  // 个人中台：只有一个角色 —— 拥有主 Agent 的主账号（owner）
   // ============================================================
-  //
-  //   /api/auth     公开（登录/登出）+ /me（任意已登录角色）
-  //   /api/admin    super_admin    —— 公司信息、分配公司管理员、审计日志
-  //   /api/company  company_admin  —— API Key、员工管理、阿里云链接
-  //   /api/employee employee       —— 只能读自己的账号信息
-  //   /api/instance super_admin / company_admin —— 实例状态、重启
-  //
-  // 门禁**必须挂在路由挂载处**，不能只靠 handler 内部判断：
-  //   漏判一个 handler 就是一个越权漏洞；挂在这里则整组一次性覆盖。
-  //   员工访问 /api/company/* 会在进 handler 之前就拿到 403。
   app.use('/api/auth', authRouter);
-
-  // ============================================================
-  // ⚠️ 安全边界：以下四组管理路由**显式拒绝 agent 令牌**
-  // ============================================================
-  //   requireConsoleSession 拒绝 mp_ 开头的令牌，并把登录态填进 req.user，
-  //   之后 requireAuth / requireRole 照常接力（它们会回库复核状态）。
-  //
-  //   没有这一层会怎样：一枚"只能记单"的 agent 令牌，
-  //   可以直接打 /api/company/api-key 把百炼密钥换掉 ——
-  //   从"能记单"跳到"能接管实例"，是整套系统里最严重的越权路径。
-  app.use(
-    '/api/admin',
-    requireConsoleSession,
-    requireAuth,
-    requireRole('super_admin'),
-    superadminRouter,
-  );
-  app.use(
-    '/api/company',
-    requireConsoleSession,
-    requireAuth,
-    requireRole('company_admin'),
-    companyRouter,
-  );
-  app.use(
-    '/api/employee',
-    requireConsoleSession,
-    requireAuth,
-    requireRole('employee'),
-    employeeRouter,
-  );
-  // 实例状态与重启：超管 + 公司管理员（换 Key 的人要能自己重启）
-  app.use(
-    '/api/instance',
-    requireConsoleSession,
-    requireAuth,
-    requireRole('super_admin', 'company_admin'),
-    instanceRouter,
-  );
-
-  // ============================================================
-  // 菜场数据中台（业务接口）
-  // ============================================================
-  //   门禁在**挂载处**一刀切，不在每个 handler 里自觉判断
-  //   （漏判一个 handler 就是一个越权漏洞 —— 与既有四组同一原则）。
-  //
-  //   requirePrincipal 认两种身份：
-  //     · agent 令牌（Bearer mp_xxx）→ 一个 group 一枚，scope 受限
-  //     · 中台登录态（Cookie / Bearer JWT）→ 管理员，scope = admin
-  // 主程序 ↔ 中台：内部接口（X-Internal-Key，不走 agent/网页鉴权）
-  app.use('/api/internal', mpInternalRouter);
-
-  app.use('/api/mp', requirePrincipal, mpObservabilityRouter);
-  app.use('/api/mp', requirePrincipal, mpAgentsRouter);
-
-  // ============================================================
-  // 二维码落点：**公开，无需登录**
-  // ============================================================
-  //   扫码的人是收货方的门卫/食堂管理员/司机，不是平台用户。
-  //   路由内部只返回"送给谁、送了什么、多少"，
-  //   成本/毛利/供应商在 SQL 层就没查（见 mp-delivery.ts 的 getPublicDelivery）。
+  app.use('/api/console', requireAuth, requireRole('owner'), consoleRouter);
+  app.use('/api/instance', requireAuth, requireRole('owner'), instanceRouter);
 
   // 404（仅对 /api 前缀返回 JSON，其余返回简单文本）
   app.use((req, res) => {
@@ -226,7 +145,6 @@ function main(): void {
     console.log(`  RClaw 实例  : ${config.paths.projectRoot}`);
     console.log(`  实例 .env   : ${config.paths.instanceEnv}`);
     console.log(`  中台数据库  : ${DB_PATH}`);
-    console.log(`  超管账号    : ${config.superadmin.email}`);
     console.log(`  充值跳转    : ${config.rechargeUrl}`);
     console.log('='.repeat(64));
 

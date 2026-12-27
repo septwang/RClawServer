@@ -69,7 +69,8 @@ const {
   handleClose,
   handleError,
   initHandlers,
-  sendToAgent
+  sendToAgent,
+  kickUserSessions,
 } = await import('../../handlers/websocketHandler.js');
 
 const wsCrypto = await import('../../internalUtils/websocketCrypto.js');
@@ -445,4 +446,62 @@ describe('websocketHandler', () => {
       expect(result).toBe(false);
     });
   });
-});
+
+  describe('account session revocation', () => {
+    function mockAccount(row: any) {
+      mockDb.prepare.mockImplementation(((sql: string) => ({
+        all: () => [],
+        get: () => row,
+        run: () => ({ changes: 0 }),
+      })) as any);
+    }
+
+    function authFrame() {
+      return Buffer.from(JSON.stringify({
+        type: 'auth_encrypted', device_id: 'revoke-device', encrypted_key: 'k', encrypted_data: 'd', signature: 's',
+      }));
+    }
+
+    it('rejects a disabled account at WS handshake with kicked auth_lost', async () => {
+      mockAccount({ id: 'revoke-disabled', status: 'disabled', password_changed_at: null, wizard_data: '{}' });
+      (wsCrypto.decryptAuthMessage as any).mockReturnValue({ success: true, userId: 'revoke-disabled' });
+      await handleMessage(mockWs, authFrame());
+      expect(mockWs.send).toHaveBeenCalledWith(JSON.stringify({ type: 'kicked', reason: 'auth_lost' }));
+      expect(mockWs.send).not.toHaveBeenCalledWith(JSON.stringify({ type: 'auth_success' }));
+      expect(mockWs.close).toHaveBeenCalled();
+    });
+
+    it('rejects an old iat after password changed', async () => {
+      const passwordChangedAt = Math.floor(Date.now() / 1000) + 60;
+      mockAccount({ id: 'revoke-pw', status: 'active', password_changed_at: passwordChangedAt, wizard_data: '{}' });
+      const token = jwt.sign({ id: 'revoke-pw' }, 'any-test-secret');
+      (wsCrypto.decryptAuthMessage as any).mockReturnValue({ success: true, userId: 'revoke-pw', token });
+      await handleMessage(mockWs, authFrame());
+      expect(mockWs.send).toHaveBeenCalledWith(JSON.stringify({ type: 'kicked', reason: 'auth_lost' }));
+      expect(mockWs.send).not.toHaveBeenCalledWith(JSON.stringify({ type: 'auth_success' }));
+      expect(mockWs.close).toHaveBeenCalled();
+    });
+
+    it('rejects a deleted account at WS handshake', async () => {
+      mockAccount(undefined);
+      (wsCrypto.decryptAuthMessage as any).mockReturnValue({ success: true, userId: 'revoke-gone' });
+      await handleMessage(mockWs, authFrame());
+      expect(mockWs.send).toHaveBeenCalledWith(JSON.stringify({ type: 'kicked', reason: 'auth_lost' }));
+      expect(mockWs.send).not.toHaveBeenCalledWith(JSON.stringify({ type: 'auth_success' }));
+      expect(mockWs.close).toHaveBeenCalled();
+    });
+
+    it('kickUserSessions sends auth_lost to an active session and closes it', async () => {
+      mockAccount({ id: 'revoke-live', status: 'active', password_changed_at: null, wizard_data: '{}' });
+      (wsCrypto.decryptAuthMessage as any).mockReturnValue({ success: true, userId: 'revoke-live', token: jwt.sign({ id: 'revoke-live' }, 'any-test-secret') });
+      (wsCrypto.encryptMessage as any).mockReturnValue(null);
+      await handleMessage(mockWs, authFrame());
+      mockWs.send.mockClear();
+      const kicked = kickUserSessions('revoke-live');
+      expect(kicked).toBeGreaterThan(0);
+      expect(mockWs.send).toHaveBeenCalledWith(JSON.stringify({ type: 'kicked', reason: 'auth_lost' }));
+      expect(mockWs.close).toHaveBeenCalled();
+      handleClose(mockWs);
+    });
+  });
+ });

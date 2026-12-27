@@ -3,15 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>登录 · RClaw 数据中台</title>
+<title>登录 · RClaw 个人版中台</title>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 
 <div class="wrap narrow" style="padding-top:12vh">
+  <div style="text-align:right"><button class="ghost sm" id="langSwitch" onclick="switchLang()">English</button></div>
   <div style="text-align:center;margin-bottom:26px">
-    <div style="font-size:20px;font-weight:600">RClaw 数据中台</div>
-    <div style="color:var(--text-dim);font-size:13px;margin-top:6px">企业账户 · API Key · 余额与充值</div>
+    <div style="font-size:20px;font-weight:600">RClaw 个人版中台</div>
+    <div style="color:var(--text-dim);font-size:13px;margin-top:6px">主账号登录 · 实例管理 · 邀请码</div>
   </div>
 
   <div class="card">
@@ -33,11 +34,12 @@
   </div>
 
   <div style="text-align:center;color:var(--text-dim);font-size:12px;margin-top:8px">
-    账号由超级管理员分配。忘记密码请联系管理员重置。
+    只有拥有主 Agent 的主账号可以登录中台。
   </div>
 </div>
 
 <script src="/common.js"></script>
+<script src="/i18n.js"></script>
 <script>
 (async function () {
   // 已登录就直接跳到对应首页，避免重复登录
@@ -54,7 +56,7 @@
     e.preventDefault();
     hideMsg();
     btn.disabled = true;
-    btn.textContent = '登录中…';
+    btn.textContent = tr('登录中…');
     try {
       const { user } = await api('/api/auth/login', {
         method: 'POST',
@@ -67,7 +69,7 @@
     } catch (err) {
       showMsg(err.message, 'err');
       btn.disabled = false;
-      btn.textContent = '登 录';
+      btn.textContent = tr('登 录');
     }
   });
 })();

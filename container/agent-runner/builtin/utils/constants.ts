@@ -158,6 +158,14 @@ export const IPC_PROJECT_DIR = path.join(IPC_ROOT, 'project');
 export const IPC_PROJECT_REQUESTS_DIR = path.join(IPC_PROJECT_DIR, 'requests');
 export const IPC_PROJECT_RESPONSES_DIR = path.join(IPC_PROJECT_DIR, 'responses');
 
+/**
+ * 注册邀请码工具 IPC（容器写 requests，宿主写 responses）。
+ * 跨账号时需要等主账号主人点击授权，响应可能等待很久。
+ */
+export const IPC_ACCOUNT_INVITE_DIR = path.join(IPC_ROOT, 'account_invite');
+export const IPC_ACCOUNT_INVITE_REQUESTS_DIR = path.join(IPC_ACCOUNT_INVITE_DIR, 'requests');
+export const IPC_ACCOUNT_INVITE_RESPONSES_DIR = path.join(IPC_ACCOUNT_INVITE_DIR, 'responses');
+
 
 /**
  * IPC 轮询间隔（毫秒）

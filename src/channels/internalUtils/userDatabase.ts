@@ -10,6 +10,7 @@ import path from 'path';
 import Database from 'better-sqlite3';
 import crypto from 'crypto';
 import { logger } from '../../logger.js';
+import { ensureAccountPolicySchema, ensureInitialAdminInvite, backfillInstanceAdmin } from './accountPolicy.js';
 
 const STORE_DIR = process.env.STORE_DIR || path.join(process.cwd(), 'store');
 const USER_DB_PATH = path.join(STORE_DIR, 'local-users.db');
@@ -21,6 +22,7 @@ const USER_DB_PATH = path.join(STORE_DIR, 'local-users.db');
  * users 表：存储用户基本信息
  *   - id: 用户唯一标识（UUID）
  *   - email: 用户邮箱，唯一索引
+ *   - name: 用户姓名（账号显示名）
  *   - password_hash: bcrypt 加密的密码
  *   - role: 用户角色（user/admin）
  *   - created_at: 注册时间戳
@@ -54,37 +56,36 @@ export function initUserDatabase(): void {
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,                    -- 用户 UUID
       email TEXT UNIQUE,                      -- 邮箱，唯一
+      name TEXT,                              -- 用户姓名（显示名）
       password_hash TEXT,                     -- bcrypt 加密的密码
-      role TEXT DEFAULT 'employee',           -- super_admin / company_admin / employee
-      name TEXT,
-      status TEXT NOT NULL DEFAULT 'active',
-      must_change_password INTEGER NOT NULL DEFAULT 0,
-      activated_at INTEGER,                   -- NULL = 还没激活（管理员建的员工）
-      console_access INTEGER NOT NULL DEFAULT 0,  -- 能否登录中台网页
-      actions TEXT NOT NULL DEFAULT '',       -- 行为权限（逗号分隔）
+      role TEXT DEFAULT 'user',               -- 角色：user / admin
       created_at INTEGER,                     -- 注册时间戳
-      last_login_at INTEGER,
       init_step INTEGER DEFAULT 0,            -- 初始化向导步骤（0-7）
-      wizard_data TEXT                        -- 向导配置数据（JSON）
+      wizard_data TEXT                        -- 向导配置数据（JSON） 
    )
   `);
 
-  // 老库补列（幂等）。列存在时 ALTER 会报错，这里的 catch 只为"已存在"——
-  // 是**建表迁移**的固定写法，不是业务代码兜底。
-  for (const sql of [
-    `ALTER TABLE users ADD COLUMN name TEXT`,
-    `ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'active'`,
-    `ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0`,
-    `ALTER TABLE users ADD COLUMN activated_at INTEGER`,
-    `ALTER TABLE users ADD COLUMN console_access INTEGER NOT NULL DEFAULT 0`,
-    `ALTER TABLE users ADD COLUMN actions TEXT NOT NULL DEFAULT ''`,
-    `ALTER TABLE users ADD COLUMN last_login_at INTEGER`,
-  ]) {
-    try {
-      userDb.exec(sql);
-    } catch {
-      /* 列已存在 */
+  // 个人版 App 账号：状态/实例管理员字段、邀请码表、实例初始化标记。
+  ensureAccountPolicySchema(userDb);
+  ensureInitialAdminInvite(userDb, STORE_DIR);
+  try {
+    const messagesDbPath = path.join(STORE_DIR, 'messages.db');
+    if (fs.existsSync(messagesDbPath)) {
+      const messagesDb = new Database(messagesDbPath, { readonly: true });
+      const main = messagesDb.prepare('SELECT jid FROM registered_groups WHERE is_main = 1 LIMIT 1').get() as { jid?: string } | undefined;
+      messagesDb.close();
+      if (main?.jid) backfillInstanceAdmin(userDb, main.jid);
     }
+  } catch (e) {
+    logger.warn({ err: e }, '[UserDB] backfill instance admin failed');
+  }
+
+  // 兼容旧库：console 版会补 name 列；主程序先建库时也要有这一列
+  try {
+    const cols = (userDb.prepare('PRAGMA table_info(users)').all() as Array<{ name: string }>).map(c => c.name);
+    if (!cols.includes('name')) userDb.exec('ALTER TABLE users ADD COLUMN name TEXT');
+  } catch (e) {
+    logger.warn({ err: e }, '[UserDB] add name column failed');
   }
   
   // ============================================================

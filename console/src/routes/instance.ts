@@ -3,7 +3,7 @@
  * routes/instance.ts - RClaw 实例状态与控制
  * ============================================================
  *
- * 挂载：/api/instance  （需登录 + super_admin 或 company_admin，见 server.ts）
+ * 挂载：/api/instance  （需登录 + owner 或 owner，见 server.ts）
  *
  * 四个接口：
  *   GET  /status       实例状态（进程 / 端口 / 脚本门槛）
@@ -12,9 +12,7 @@
  *   POST /restart      先 stop.sh 再 start.sh
  *   GET  /restart-log  最近一次操作的日志（路径有白名单校验）
  *
- * 为什么公司管理员也能操作：
- *   换完 API Key 的人就是他，让他自己重启，不用喊运维。
- *   员工没有这个权限。
+ * 主账号可启动/停止/重启实例。
  */
 
 import { Router } from 'express';
@@ -31,7 +29,7 @@ import {
 
 const router = Router();
 
-router.use(requireRole('super_admin', 'company_admin'));
+router.use(requireRole('owner'));
 
 /** GET /api/instance/status */
 router.get('/status', async (_req, res) => {

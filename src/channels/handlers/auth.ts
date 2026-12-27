@@ -32,6 +32,12 @@ import {
   revokeRefreshToken
 } from '../internalUtils/userDatabase.js';
 import { isAccountLocked, recordFailedAttempt, clearFailedAttempts } from '../internalUtils/accountLock.js';
+import {
+  checkAccountInvite,
+  claimAccountInvite,
+  clearInitialAdminInviteFile,
+  markInstanceInitialized,
+} from '../internalUtils/accountPolicy.js';
 
 // ============================================================
 // 统一响应信封
@@ -223,12 +229,16 @@ const router = Router();
  */
 router.post('/register', async (req, res) => {
   const { email, password, name } = req.body;
+  const inviteCode = String(req.body?.inviteCode ?? req.body?.invite_code ?? '').trim();
   
   // ============================================================
   // 1. 参数验证
   // ============================================================
   if (!email || !password) {
     return fail(res, 400, 'AUTH_FIELDS_REQUIRED', 'Email and password required');
+  }
+  if (!inviteCode) {
+    return fail(res, 400, 'AUTH_INVITE_REQUIRED', 'Invite code is required');
   }
 
   // 姓名是账号的显示名：注册时必须填写
@@ -254,6 +264,20 @@ router.post('/register', async (req, res) => {
   const userDb = new Database(USER_DB_PATH);
 
   try {
+    // 邀请码必须是有效的一次性码；空库第一个主账号用首次初始化凭证。
+    const inviteResult = checkAccountInvite(userDb, inviteCode);
+    if (!inviteResult.ok) {
+      const inviteMessages: Record<string, string> = {
+        INVITE_INVALID: 'Invite code is invalid',
+        INVITE_USED: 'Invite code was already used',
+        INVITE_EXPIRED: 'Invite code has expired',
+        INVITE_REVOKED: 'Invite code was revoked',
+      };
+      const inviteCodeErr = inviteResult.code || 'AUTH_INVITE_INVALID';
+      const mapKey = inviteCodeErr.replace(/^AUTH_/, '');
+      return fail(res, 400, 'AUTH_' + mapKey, inviteMessages[mapKey] || 'Invite code is invalid');
+    }
+
     // ============================================================
     // 2. 检查邮箱是否已存在
     // ============================================================
@@ -268,23 +292,23 @@ router.post('/register', async (req, res) => {
     const id = crypto.randomUUID();
     const hash = bcrypt.hashSync(password, 10);
     const now = Date.now();
+    const isFirstUser = Number((userDb.prepare('SELECT COUNT(*) AS n FROM users').get() as any).n) === 0;
 
-    // 自助注册的账号：**不需要激活**，但零权限
-    //
-    //   激活那道门是给"管理员建的员工"用的 —— 他们拿到的是初始密码，必须改掉。
-    //   自助注册的密码是用户自己设的，没有要改的初始密码，直接可用。
-    //
-    //   但权限是零：actions 空 → 菜场业务接口全 403；
-    //   console_access=0 → 进不了中台。等管理员在中台授权后才能用业务功能。
-    //
-    //   这些列由 initUserDatabase() 保证存在，这里直接写，不做兜底。
-    userDb.prepare(`
-      INSERT INTO users
-        (id, email, password_hash, role, name, status,
-         must_change_password, activated_at, console_access, actions,
-         created_at, wizard_data)
-      VALUES (?, ?, ?, 'employee', ?, 'active', 0, ?, 0, '', ?, NULL)
-    `).run(id, email, hash, displayName, now, now);
+    const claimOk = userDb.transaction(() => {
+      if (!claimAccountInvite(userDb, inviteResult.invite!.id, id)) return false;
+      userDb.prepare(`
+        INSERT INTO users (id, email, name, password_hash, role, created_at, wizard_data, status, is_instance_admin)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?)
+      `).run(id, email, displayName, hash, 'user', now, null, isFirstUser ? 1 : 0);
+      if (isFirstUser) {
+        markInstanceInitialized(userDb);
+        userDb.prepare("UPDATE account_invites SET revoked_at = ?, revoked_by = 'system' WHERE used_at IS NULL AND revoked_at IS NULL AND note = 'initial admin'")
+          .run(now);
+      }
+      return true;
+    })();
+    if (!claimOk) return fail(res, 409, 'AUTH_INVITE_USED', 'Invite code was already used');
+    if (isFirstUser) clearInitialAdminInviteFile(STORE_DIR);
 
     // ============================================================
     // 4. 生成双 Token
@@ -292,7 +316,7 @@ router.post('/register', async (req, res) => {
 
     // 4.1 Access Token（JWT，5分钟）
     const accessToken = jwt.sign(
-      { id, email, role: 'employee' },
+      { id, email, role: 'user' },
       getJwtSecret(),
       { expiresIn: ACCESS_TOKEN_EXPIRY }
     );
@@ -313,7 +337,7 @@ router.post('/register', async (req, res) => {
       accessToken,
       refreshToken,
       userId: id,
-      role: 'employee',
+      role: 'user',
       expiresIn: 5 * 60,              // 5分钟，单位秒
       refreshExpiresIn: REFRESH_TOKEN_EXPIRY_DAYS * 24 * 60 * 60  // 7天，单位秒
     });
@@ -417,28 +441,15 @@ router.post('/login', (req, res) => {
       return fail(res, 401, 'AUTH_INVALID_CREDENTIALS', 'Invalid credentials');
     }
 
-    // ============================================================
-    // 4.5 账号必须先在中台激活
-    // ============================================================
-    //   员工由管理员在中台创建，带一个初始密码；必须先登录中台把密码改掉，
-    //   账号才算激活。没激活就不让登录客户端 —— 否则初始密码会一直留着。
-    //
-    //   列由 initUserDatabase() 保证存在，直接判。
-    if (user.activated_at == null) {
-      return fail(
-        res,
-        403,
-        'AUTH_NOT_ACTIVATED',
-        user.console_access
-          ? '请先用同一账号登录中台，完成首次激活（修改初始密码）'
-          : '账号还没有开通，请联系管理员'
-      );
+    if (user.status === 'disabled') {
+      return fail(res, 403, 'AUTH_ACCOUNT_DISABLED', 'Account disabled');
     }
 
     // ============================================================
     // 5. 登录成功，清除失败记录
     // ============================================================
     clearFailedAttempts(email);
+    userDb.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(Date.now(), user.id);
 
     // ============================================================
     // 6. 生成双 Token
@@ -544,11 +555,15 @@ router.post('/refresh', (req, res) => {
   // 3. 查询用户信息
   // ============================================================
   const userDb = new Database(USER_DB_PATH);
-  const user = userDb.prepare('SELECT id, email, role FROM users WHERE id = ?').get(userId) as any;
+  const user = userDb.prepare('SELECT id, email, role, status FROM users WHERE id = ?').get(userId) as any;
   userDb.close();
 
   if (!user) {
     return fail(res, 401, 'AUTH_USER_NOT_FOUND', 'User not found');
+  }
+  if (user.status === 'disabled') {
+    revokeRefreshToken(refreshToken);
+    return fail(res, 403, 'AUTH_ACCOUNT_DISABLED', 'Account disabled');
   }
   
   // ============================================================
@@ -793,8 +808,12 @@ router.post('/change-password', (req, res) => {
   // ============================================================
   try {
     const hash = bcrypt.hashSync(newPassword, 10);
-    userDb.prepare(`UPDATE users SET password_hash = ? WHERE id = ?`).run(hash, userRow.id);
+    userDb.prepare(`UPDATE users SET password_hash = ?, password_changed_at = ? WHERE id = ?`).run(hash, Math.floor(Date.now() / 1000), userRow.id);
+    revokeAllRefreshTokens(userRow.id);
     logger.info(`Password changed for user ${userRow.id}`);
+    void import('./websocketHandler.js')
+      .then((m) => m.kickUserSessions(userRow.id, 'auth_lost'))
+      .catch((err) => logger.warn({ err }, 'Failed to kick WS session after password change'));
     ok(res, 'PASSWORD_CHANGED');
   } catch (err: any) {
     logger.error(`Failed to change password for user ${userRow.id}: ${err?.message}`);

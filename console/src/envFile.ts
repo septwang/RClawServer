@@ -160,22 +160,3 @@ export function updateEnvFile(
 
   return { updated, added, backupPath };
 }
-
-/**
- * 从 .env 里删掉一个键（连同那行）
- *
- * 用途：超管账号种进数据库之后，就把明文密码那两行删掉 ——
- * 之后启动靠数据库，不再需要它们。
- */
-export function removeEnvKey(filePath: string, key: string): boolean {
-  try {
-    if (!fs.existsSync(filePath)) return false;
-    const lines = fs.readFileSync(filePath, 'utf8').split('\n');
-    const kept = lines.filter((l) => !l.trim().startsWith(`${key}=`));
-    if (kept.length === lines.length) return false;
-    fs.writeFileSync(filePath, kept.join('\n'));
-    return true;
-  } catch {
-    return false;
-  }
-}

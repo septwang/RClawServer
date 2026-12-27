@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import path from 'node:path';
+import fs from 'node:fs';
+import crypto from 'node:crypto';
 import Database from 'better-sqlite3';
 
 /**
@@ -116,7 +118,18 @@ beforeAll(async () => {
   //   原来放在一个 it 里，会让后面的用例依赖"那条先跑过"——
   //   偶发 401（token 还没就绪）就是这么来的。放 beforeAll 里就没有顺序依赖了。
   const creds = { email: 'e2e@rclaw.local', password: 'E2eTest#2026', name: 'E2E User' };
-  const reg = await api('POST', '/api/auth/register', creds, { auth: false });
+  let inviteCode = '';
+  try { inviteCode = fs.readFileSync(path.join(STORE_DIR, 'initial-admin-invite.txt'), 'utf8').trim(); } catch { /* fresh db already had user */ }
+  let reg = await api('POST', '/api/auth/register', inviteCode ? { ...creds, inviteCode } : creds, { auth: false });
+  if (reg.status !== 200) {
+    // 全量测试共享临时库时初始化邀请码可能已被别的测试消费：直接插一条有效测试邀请码。
+    const testCode = 'e2e-invite-' + crypto.randomUUID();
+    const udb = new Database(path.join(STORE_DIR, 'local-users.db'));
+    udb.prepare('INSERT INTO account_invites(id, code_hash, created_by, created_at, expires_at) VALUES(?,?,?,?,?)')
+      .run(crypto.randomUUID(), crypto.createHash('sha256').update(testCode).digest('hex'), 'test', Date.now(), Date.now() + 600000);
+    udb.close();
+    reg = await api('POST', '/api/auth/register', { ...creds, inviteCode: testCode }, { auth: false });
+  }
   if (reg.status === 200) {
     token = reg.json?.data?.accessToken || '';
   } else {

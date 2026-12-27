@@ -85,7 +85,8 @@ import { buildAgentState } from './channels/handlers/agents/session/status.js';
 import { markMessagesFailedSince, markMessagesProcessingSince, markMessagesAnsweredSince, markBatchProcessing, markBatchAnswered, markBatchFailed, markBatchCancelled, markBatchRetrying, markBatchResumed, hasRetryingMessages, markRetryingMessagesFailed, markPendingMessagesCancelled, listStuckChatJids, markChatStuckFailed, markChatStuckCancelled } from './db.js';
 import net from 'net';
 import { resolveAgentName } from './agent-name.js';
-import { getAgentOwnerDirectory } from './channels/handlers/agents/shared/utils.js';
+import { getAgentOwnerDirectory, getUserWizardData } from './channels/handlers/agents/shared/utils.js';
+import { cancelPendingInviteAuthorizationsForChat } from './accountInviteAuthorizations.js';
 /**
  * 向后兼容的导出
  * 允许其他模块直接导入这些常用函数
@@ -154,6 +155,10 @@ const currentBatchId: Record<string, string> = {};
 // "回复优先"：用户点了停止，但容器可能随后仍产出回复，
 // 这种情况下仍要把这批从 cancelled 覆盖成 answered / absorbed。
 const cancelledBatchId: Record<string, string> = {};
+
+// 等待“这一轮真正结束”的 waiter：停止/停用/删除时用。
+// 只有 host 收到终态输出或 runAgent 返回（容器结束）才 resolve；不是 DB 标记。
+const turnEndWaiters: Map<string, Set<() => void>> = new Map();
 
 // ============================================================
 // 回合卡死看门狗
@@ -634,6 +639,12 @@ async function processGroupMessages(chatJid: string): Promise<boolean> {
     // ============================================================
     idleTimer.reset(chatJid);
 
+    // 终态输出（success/error/cancelled/no_content）才是这一轮真正结束；
+    // busy / retrying 只是中间心跳，不能叫醒等待停止的人。
+    if (result.status !== 'busy' && result.status !== 'retrying') {
+      resolveTurnEndWaiters(chatJid);
+    }
+
     // 流式输出回调 - 每个代理结果都会调用
     if (result.result) {
       const raw =
@@ -673,6 +684,9 @@ async function processGroupMessages(chatJid: string): Promise<boolean> {
       agentResultHandled = true;
     }
   }, onAgentRetry, onAgentResume, batchMessageId);
+
+  // 容器退出 / runAgent 返回也算这一轮已经结束（防终态输出丢失）。
+  resolveTurnEndWaiters(chatJid);
 
   // 隐藏打字状态指示器
   await channel.setTyping?.(chatJid, false);
@@ -1119,6 +1133,22 @@ export function cancelAgentTurn(chatJid: string, clientMsgId?: string): boolean 
     return false;
   }
 
+  // ★ 用户点停止：该聊天 pending 的邀请码授权直接撤掉，弹窗随之消失。
+  //   不写工具响应文件：这一轮被停止，等于这次工具调用没有返回值。
+  try {
+    const cancelledInviteAuth = cancelPendingInviteAuthorizationsForChat(chatJid);
+    if (cancelledInviteAuth.count > 0) {
+      logger.info({ chatJid, count: cancelledInviteAuth.count }, 'Pending invite authorizations withdrawn by stop');
+      for (const ownerAccountId of cancelledInviteAuth.ownerAccountIds) {
+        void import('./channels/handlers/websocketHandler.js')
+          .then((m) => m.notifyAccountInviteAuthorizationsChanged(ownerAccountId))
+          .catch(() => { /* best effort */ });
+      }
+    }
+  } catch (err) {
+    logger.warn({ chatJid, err }, 'Failed to withdraw pending invite authorizations on stop');
+  }
+
   // 0. 有未结算的题目 → 整批掐掉（用户口径：取消 = 题目不存在了）
   //    settle 逻辑在同一 tick 内完成"落库 done(cancelled) + 写响应 IPC"，
   //    推送是异步的（失败只记日志），所以这里不用 await。
@@ -1203,6 +1233,96 @@ export function cancelAgentTurn(chatJid: string, clientMsgId?: string): boolean 
   cancelledBatchId[chatJid] = batchId;
   delete currentBatchId[chatJid];
   return true;
+}
+
+
+// ============================================================
+// 停止按钮的“真正结束”等待 + 停用/删除账号的批量停止
+// ============================================================
+
+function createTurnEndWaiter(chatJid: string): { promise: Promise<void>; cancel: () => void } {
+  let resolve!: () => void;
+  const promise = new Promise<void>((res) => { resolve = res; });
+  let set = turnEndWaiters.get(chatJid);
+  if (!set) { set = new Set(); turnEndWaiters.set(chatJid, set); }
+  const onEnd = () => {
+    set!.delete(onEnd);
+    if (set!.size === 0) turnEndWaiters.delete(chatJid);
+    resolve();
+  };
+  set.add(onEnd);
+  return {
+    promise,
+    cancel: () => {
+      set!.delete(onEnd);
+      if (set!.size === 0) turnEndWaiters.delete(chatJid);
+    },
+  };
+}
+
+function resolveTurnEndWaiters(chatJid: string): void {
+  const set = turnEndWaiters.get(chatJid);
+  if (!set) return;
+  for (const fn of [...set]) {
+    try { fn(); } catch { /* ignore */ }
+  }
+}
+
+/**
+ * 对单个 Agent 模拟“停止按钮”，并等这一轮真正结束。
+ *   - 有待回答的 ask_user：先走现有 cancelPendingUserQuestion（掐断题目，写 cancelled 响应）
+ *   - 然后走现有 cancelAgentTurn（写 stop 信号 + 标 cancelled）
+ *   - await 终态输出 / 容器结束；绝不直接 stopContainer
+ * 返回值：'stopped' = 确实有活跃回合并等到终态；'idle' = 没在跑；'failed' = 有活跃但停止失败。
+ */
+export async function stopAgentLikeButton(chatJid: string): Promise<'stopped' | 'idle' | 'failed'> {
+  const hadActiveTurn = Boolean(currentBatchId[chatJid]);
+  const waiter = hadActiveTurn ? createTurnEndWaiter(chatJid) : null;
+
+  if (getPendingUserQuestion(chatJid)) {
+    try { cancelPendingUserQuestion(chatJid, pushAsk); }
+    catch (err) { logger.warn({ chatJid, err }, 'stopAgentLikeButton: cancelPendingUserQuestion failed'); }
+  }
+
+  let ok = false;
+  try { ok = cancelAgentTurn(chatJid); }
+  catch (err) { logger.warn({ chatJid, err }, 'stopAgentLikeButton: cancelAgentTurn failed'); }
+
+  if (!hadActiveTurn) return ok ? 'stopped' : 'idle';
+  if (!ok) { waiter?.cancel(); return 'failed'; }
+
+  await waiter!.promise;
+  return 'stopped';
+}
+
+/**
+ * 停用 / 删除账号时：对名下所有已注册 Agent 并行走停止按钮，等全部结束。
+ * 删除流程必须在拿到本函数结果后才继续 stopContainer / 归档。
+ */
+export async function stopAccountAgents(userId: string): Promise<{ total: number; stopped: number; failed: string[] }> {
+  let jids: string[] = [];
+  try {
+    const wizard: any = getUserWizardData(userId) || {};
+    jids = Object.keys(wizard.agents || {}).filter((jid) => Boolean(registeredGroups[jid]));
+  } catch (err) {
+    logger.warn({ err, userId }, 'stopAccountAgents: failed to read user agents');
+  }
+
+  let stopped = 0;
+  const failed: string[] = [];
+  await Promise.all(jids.map(async (jid) => {
+    try {
+      const outcome = await stopAgentLikeButton(jid);
+      if (outcome === 'stopped') stopped++;
+      if (outcome === 'failed') failed.push(jid);
+    } catch (err) {
+      logger.warn({ err, userId, jid }, 'stopAccountAgents: stop failed');
+      failed.push(jid);
+    }
+  }));
+
+  logger.info({ userId, total: jids.length, stopped, failed }, 'stopAccountAgents completed');
+  return { total: jids.length, stopped, failed };
 }
 
 // ============================================================

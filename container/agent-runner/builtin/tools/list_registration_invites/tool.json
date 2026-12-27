@@ -1,0 +1,12 @@
+{
+  "name": "list_registration_invites",
+  "description": "List registration invite metadata and status (main Agent only). Never returns plaintext codes.",
+  "usage": "Filter by status, then use an invite id with revoke_registration_invite.",
+  "parameters": [
+    { "name": "status", "type": "string", "required": false, "description": "all | pending | used | revoked | expired" }
+  ],
+  "scenarios": "Find a registration invite id to revoke or check invite status",
+  "notes": "Only the main Agent can use it. Codes are never returned.",
+  "example": { "status": "pending" },
+  "tags": ["account", "invite", "registration", "list"]
+}

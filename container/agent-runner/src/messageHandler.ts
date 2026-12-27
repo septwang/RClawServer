@@ -346,6 +346,12 @@ export function requestCancel(): void {
     //   setInterval 按固定间隔一直响 → 服务端 idleTimer 被续命 → 容器永不回收。
     stopHeartbeat();
     abortInflightModelCall();
+    // 工具正在 await（如邀请码授权无限等）时也立刻解掉：结果会丢弃，不送模型。
+    try {
+        if (toolClient && typeof toolClient.cancelPending === 'function') toolClient.cancelPending();
+    } catch (err) {
+        error('Failed to cancel pending tool calls:', err);
+    }
     info('🛑 Cancel requested: in-flight model call aborted');
 }
 
@@ -1759,6 +1765,13 @@ The system is waiting for your next TOOL CALL. Execute it immediately.`;
                         traceManager.record(toolCallLine, 'process');
 
                         const result = await callTool(call.name, call.arguments);
+
+                        // ★ 用户点停止 ⇒ 这次工具调用没有返回值（不是 USER_DENIED）
+                        //   不推过程、不塞 tool 消息，本轮按 cancelled 收尾。
+                        if (isCancelled()) {
+                            info(`⏹ Tool ${call.name} result discarded: turn cancelled by user`);
+                            break;
+                        }
 
                         // ============================================================
                         // 【2026-08-14 新增】如果是 search_tools，缓存原始结果用于后续阻断

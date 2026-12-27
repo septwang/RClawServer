@@ -98,6 +98,7 @@ import { RegisteredGroup } from './types.js';
 import { getUserTimezone } from './timezone.js';
 import { getProject, getProjectRole } from './projects.js';
 import { handleProjectIpcRequest } from './projectIpc.js';
+import { handleAccountInviteIpcRequest } from './accountInviteIpc.js';
 
 import { resolveAgentName } from './agent-name.js';
 import { pushUserMessage } from './channels/internalUtils/pushUserMessage.js';
@@ -173,9 +174,8 @@ export interface IpcDeps {
   /**
    * ★从数据库原地重载内存注册表★（必填）
    *
-   * 为什么是必填而不是可选：这是"删掉 Agent 后不留幽灵条目"的关键一步 ——
-   * 写成可选的话，将来谁重构 deps 忘了挂它，就会【静默失效】✗
-   * （类型上强制提供 ⇒ 忘挂会直接编译报错 ✓）
+   * 为什么必填而不是可选：这是"删掉 Agent 后不留幽灵条目"的关键一步 ——
+   * 写成可选的话，将来谁重构 deps 忘了挂它就会【静默失效】✗
    */
   reloadRegisteredGroups: () => void;
 
@@ -560,6 +560,70 @@ export function startIpcWatcher(deps: IpcDeps): void {
         }
       } catch (err) {
         logger.error({ err, sourceGroup }, 'Error reading Project requests directory');
+      }
+
+      // ============================================================
+      // 注册邀请码工具请求（account_invite/{requests,responses}）
+      // 容器写 requests/<id>.json；宿主写 responses/<id>.json。
+      // 跨账号请求在主人点击授权前没有 response —— 容器工具会一直 await。
+      // ============================================================
+      const accountInviteRequestsDirectory = path.join(ipcBaseDir, sourceGroup, 'account_invite', 'requests');
+      try {
+        if (fs.existsSync(accountInviteRequestsDirectory)) {
+          const inviteFiles = fs.readdirSync(accountInviteRequestsDirectory)
+            .filter((f) => f.endsWith('.json'))
+            .sort();
+          const inviteOwnerEntry = Object.entries(registeredGroups).find(([, group]) => group.folder === sourceGroup);
+          const inviteActorAgentId = inviteOwnerEntry ? inviteOwnerEntry[0] : sourceGroup;
+          const inviteResponsesDirectory = path.join(ipcBaseDir, sourceGroup, 'account_invite', 'responses');
+          fs.mkdirSync(inviteResponsesDirectory, { recursive: true });
+
+          for (const file of inviteFiles) {
+            const filePath = path.join(accountInviteRequestsDirectory, file);
+            let requestId = '';
+            try {
+              const data = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+              requestId = typeof data?.id === 'string' ? data.id : '';
+              if (!requestId) throw new Error('Account invite IPC request is missing id');
+              if (!/^[A-Za-z0-9_-]+$/.test(requestId)) throw new Error('Account invite IPC request id is invalid');
+              const outcome = handleAccountInviteIpcRequest(data, {
+                actorAgentId: inviteActorAgentId,
+                sourceGroup,
+                isMain,
+                registeredGroups,
+              });
+              if (outcome.pending) {
+                // 授权已入库、等待主人点击。删 request 防止重复创建；此时不发 response。
+                fs.unlinkSync(filePath);
+                continue;
+              }
+              const responsePath = path.join(inviteResponsesDirectory, `${requestId}.json`);
+              const tmpPath = `${responsePath}.tmp`;
+              fs.writeFileSync(tmpPath, JSON.stringify({ id: requestId, ...outcome.response }, null, 2), 'utf-8');
+              fs.renameSync(tmpPath, responsePath);
+              fs.unlinkSync(filePath);
+            } catch (err) {
+              logger.error({ file, sourceGroup, err }, 'Error processing Account invite IPC request');
+              try {
+                if (requestId) {
+                  const responsePath = path.join(inviteResponsesDirectory, `${requestId}.json`);
+                  const tmpPath = `${responsePath}.tmp`;
+                  fs.writeFileSync(tmpPath, JSON.stringify({
+                    id: requestId,
+                    ok: false,
+                    error: { code: 'ACCOUNT_INVITE_IPC_ERROR', message: err instanceof Error ? err.message : String(err) },
+                  }, null, 2), 'utf-8');
+                  fs.renameSync(tmpPath, responsePath);
+                }
+                if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+              } catch (cleanupErr) {
+                logger.error({ cleanupErr, file }, 'Failed to write Account invite IPC error response');
+              }
+            }
+          }
+        }
+      } catch (err) {
+        logger.error({ err, sourceGroup }, 'Error reading Account invite requests directory');
       }
     }
 
@@ -1550,9 +1614,8 @@ export async function processTaskIpc(
     logger.info({ sourceGroup, isMain }, 'Refreshing group snapshot via IPC');
     await deps.syncGroups(true);
     // ★★ 关键一行：先从数据库原地重载内存注册表 ★★（2026-10-16）
-    //   不重载的话：删掉的 Agent 还在 registeredGroups 里 ⇒
-    //   getAvailableGroups() 会吐出一个 name 为空、isRegistered=true 的幽灵条目 ✗
-    //   （实测：删完 Agent 后快照里 jid 还在、名字已经空掉）
+    //   不重载：删掉的 Agent 还在 registeredGroups 里 ⇒
+    //   getAvailableGroups() 会吐出 name 空、isRegistered=true 的幽灵条目 ✗
     deps.reloadRegisteredGroups();
     const availableGroups = deps.getAvailableGroups();
     deps.writeGroupsSnapshot(
@@ -1592,19 +1655,6 @@ export async function processTaskIpc(
           containerConfig: data.containerConfig,
           requiresTrigger: data.requiresTrigger,
         });
-
-        // 子 agent 发它自己的中台令牌（归属账号 = 创建它的那个 agent 的账号）。
-        //   具体查库、调接口、写 .env 都在 marketConsoleLink 里，这里只调一个函数。
-        void (async () => {
-          try {
-            const { issueTokenForSubAgent } = await import(
-              './channels/internalUtils/marketConsoleLink.js'
-            );
-            await issueTokenForSubAgent(sourceGroup, data.folder as string, data.name as string);
-          } catch (err) {
-            logger.warn({ err, child: data.folder }, 'Failed to issue token for sub-agent');
-          }
-        })();
       } else {
         logger.warn(
           { data },

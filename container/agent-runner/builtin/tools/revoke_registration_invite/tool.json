@@ -1,0 +1,12 @@
+{
+  "name": "revoke_registration_invite",
+  "description": "Revoke an unused RClaw registration invite (main Agent only).",
+  "usage": "Find an invite id with list_registration_invites, then call with inviteId. Cross-account requests require owner approval.",
+  "parameters": [
+    { "name": "inviteId", "type": "string", "required": true, "description": "Invite id" }
+  ],
+  "scenarios": "Cancel a registration invite that has not been used yet",
+  "notes": "Only the main Agent can use it. Used, revoked, or expired invites cannot be revoked.",
+  "example": { "inviteId": "invite-uuid" },
+  "tags": ["account", "invite", "registration", "revoke"]
+}

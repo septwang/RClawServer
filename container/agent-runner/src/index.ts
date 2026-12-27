@@ -89,6 +89,8 @@ interface ToolClient {
   call(toolName: string, args: Record<string, any>): Promise<any>;
   /** 列出所有工具 */
   list(): Promise<any[]>;
+  /** 用户停止当前回合：解掉在等的 tools/call（结果不再送给模型） */
+  cancelPending(): void;
   /** 关闭客户端（杀子进程） */
   close(): void;
 }
@@ -228,6 +230,14 @@ function createToolClient(serverPath: string, env: Record<string, string>): Tool
     close(): void {
       if (!proc.killed) {
         proc.kill();
+      }
+    },
+
+    /** 用户点停止：未完成的 tools/call 立即 resolve 为取消哨兵；结果会被回合循环丢弃。 */
+    cancelPending(): void {
+      for (const [id, resolve] of pending) {
+        pending.delete(id);
+        resolve({ error: true, message: 'Tool call cancelled by user' });
       }
     }
   };
