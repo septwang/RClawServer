@@ -12,7 +12,7 @@
 
 > **Recommended:** run `./installer.sh --lang en` once. It performs the build, runtime setup, API-key prompt, domain prompt, service start and bootstrap-invite printout described below. Use the manual steps below for custom setups or troubleshooting.
 
-- Node.js >= 20, npm, Git — the installer auto-downloads Node.js 22 LTS when missing
+- Node.js v24.16.0, npm, Git — the installer downloads this exact version when missing
 - Python 3 (venv / pip) — the installer installs Python 3 when missing on Linux and offers the official Python pkg on macOS
 - Docker (Linux) or Apple Container (macOS; handled by `installer.sh`)
 - An Alibaba Cloud Bailian API key: <https://bailian.console.aliyun.com/> → API-KEY management

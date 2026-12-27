@@ -12,7 +12,7 @@
 
 > **推荐直接运行 `./installer.sh`**：它会自动完成下面 1–6 的编译、运行时安装、API Key 询问、域名询问、服务启动和初始化邀请码打印。下面的分步步骤供定制或排查时使用。
 
-- Node.js >= 20、npm、Git —— installer 检测缺失时自动下载 Node.js 22 LTS
+- Node.js v24.16.0、npm、Git —— installer 检测缺失时自动下载这个固定版本
 - Python 3（含 venv / pip）—— installer 检测缺失时 Linux 用 apt 安装、macOS 用官方 Python pkg
 - Docker（Linux）或 Apple Container（macOS；`installer.sh` 会处理）
 - 一个阿里云百炼 API Key：<https://bailian.console.aliyun.com/> → API-KEY 管理

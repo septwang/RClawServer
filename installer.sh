@@ -6,6 +6,8 @@ export PATH="/usr/local/bin:/opt/homebrew/bin:$PATH"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
 
+NODE_VERSION="24.16.0"
+
 LOCALE=cn
 LOCALE_SET=0
 SKIP_RUNTIME=0
@@ -102,7 +104,7 @@ if [[ "$SKIP_RUNTIME" != 1 ]]; then
 fi
 
 # ------------------------------------------------------------
-# 0. Dependency bootstrap: curl, Python 3, Node.js >= 20
+# 0. Dependency bootstrap: curl, Python 3, Node.js v24.16.0
 # ------------------------------------------------------------
 ensure_curl() {
   command -v curl >/dev/null 2>&1 && return 0
@@ -148,29 +150,27 @@ ensure_python() {
 }
 
 ensure_node() {
-  local major=0
-  if command -v node >/dev/null 2>&1; then major="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"; fi
-  if [[ "$major" =~ ^[0-9]+$ ]] && (( major >= 20 )); then
+  if command -v node >/dev/null 2>&1 && [[ "$(node -p 'process.versions.node' 2>/dev/null || true)" == "$NODE_VERSION" ]]; then
     echo "Node.js: $(node -v)"; return 0
   fi
   local node_os node_arch
   case "$OS" in linux) node_os=linux ;; macos) node_os=darwin ;; esac
   case "$(uname -m)" in x86_64|amd64) node_arch=x64 ;; arm64|aarch64) node_arch=arm64 ;; armv7l|armv7) node_arch=armv7l ;; *) echo "Unsupported architecture for Node.js: $(uname -m)"; exit 1 ;; esac
 
-  local bundled="$ROOT/runtime/node-${node_os}-${node_arch}/bin/node"
-  if [[ -x "$bundled" ]] && (( "$("$bundled" -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)" >= 20 )); then
-    export PATH="$ROOT/runtime/node-${node_os}-${node_arch}/bin:$PATH"
+  local bundled="$ROOT/runtime/node-v${NODE_VERSION}-${node_os}-${node_arch}/bin/node"
+  if [[ -x "$bundled" ]] && [[ "$("$bundled" -p 'process.versions.node' 2>/dev/null || true)" == "$NODE_VERSION" ]]; then
+    export PATH="$ROOT/runtime/node-v${NODE_VERSION}-${node_os}-${node_arch}/bin:$PATH"
     echo "Node.js: $("$bundled" -v) (bundled runtime)"; return 0
   fi
 
-  step "$(say '下载 Node.js 22 LTS' 'Downloading Node.js 22 LTS')"
+  step "$(say "下载 Node.js v$NODE_VERSION" "Downloading Node.js v$NODE_VERSION")"
   local sums file expected tmp actual dirname
-  sums="$(curl -fsSL --retry 3 https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt)" || { echo "Could not download Node checksums"; exit 1; }
+  sums="$(curl -fsSL --retry 3 "https://nodejs.org/dist/v$NODE_VERSION/SHASUMS256.txt")" || { echo "Could not download Node checksums"; exit 1; }
   file="$(printf '%s\n' "$sums" | awk '{print $2}' | grep -E "^node-v[0-9.]+-${node_os}-${node_arch}\\.tar\\.gz$" | head -1)"
-  [[ -n "$file" ]] || { echo "Could not find Node.js 22 build for $node_os-$node_arch"; exit 1; }
+  [[ -n "$file" ]] || { echo "Could not find Node.js $NODE_VERSION build for $node_os-$node_arch"; exit 1; }
   expected="$(printf '%s\n' "$sums" | awk -v f="$file" '$2 == f {print $1; exit}')"
   tmp="$ROOT/.rclaw-node.tar.gz"
-  curl -fL --retry 3 -o "$tmp" "https://nodejs.org/dist/latest-v22.x/$file"
+  curl -fL --retry 3 -o "$tmp" "https://nodejs.org/dist/v$NODE_VERSION/$file"
   if command -v sha256sum >/dev/null 2>&1; then actual="$(sha256sum "$tmp" | awk '{print $1}')"; else actual="$(shasum -a 256 "$tmp" | awk '{print $1}')"; fi
   if [[ "$actual" != "$expected" ]]; then echo "Node.js checksum mismatch"; rm -f "$tmp"; exit 1; fi
   mkdir -p "$ROOT/runtime"
