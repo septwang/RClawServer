@@ -81,6 +81,7 @@ readonly IMAGE_NAME="rclaw-agent"
 
 # 默认语言为中文，可通过 --lang 参数覆盖
 LANG="${LANG:-cn}"
+CHECK_ONLY=0
 
 
 # ============================================================
@@ -751,6 +752,10 @@ while [[ $# -gt 0 ]]; do
                 exit 1
             fi
             ;;
+        --check)
+            CHECK_ONLY=1
+            shift
+            ;;
         --help)
             echo ""
             echo "=========================================="
@@ -1178,6 +1183,9 @@ main() {
     # 2. 检查是否已完整安装（状态文件 + 容器命令 + 容器服务 + 镜像）
     if check_installed; then
         exit 0
+    fi
+    if [[ "$CHECK_ONLY" == 1 ]]; then
+        exit 1
     fi
     
     # 3. 安装容器运行时

@@ -58,6 +58,18 @@ case "$OSTYPE" in
 esac
 step "$(say '检测到系统' 'Detected OS'): $OS ($(uname -m))"
 
+RUNTIME_READY=0
+if [[ "$SKIP_RUNTIME" != 1 ]] && bash "$ROOT/installer-runtime.sh" --lang "$LOCALE" --check >/dev/null 2>&1; then
+  RUNTIME_READY=1
+fi
+if [[ "$SKIP_RUNTIME" != 1 ]]; then
+  if [[ "$RUNTIME_READY" == 1 ]]; then
+    say "已有状态：Docker / 容器服务 / rclaw-agent 镜像已就绪，稍后跳过运行时安装。" "Existing state: Docker, container service and rclaw-agent image are ready; runtime installation will be skipped."
+  else
+    say "已有状态：容器运行时尚未全部就绪，稍后会检查并安装缺失部分。" "Existing state: container runtime not fully ready; missing parts will be installed later."
+  fi
+fi
+
 # ------------------------------------------------------------
 # 0. Dependency bootstrap: curl, Python 3, Node.js >= 20
 # ------------------------------------------------------------
@@ -132,6 +144,28 @@ ensure_node() {
   echo "Node.js: $(node -v)"
 }
 
+# Large static assets are served with Range support. HTTP/2 connections through
+# the CDN have occasionally reset mid-transfer, so these downloads use HTTP/1.1
+# with an explicit resume loop. A partial file is kept for the next retry.
+download_resumable() {
+  local url="$1" dest="$2" attempts="${3:-8}" i rc
+  for ((i=1; i<=attempts; i++)); do
+    rc=0
+    curl -fL --http1.1 --connect-timeout 20 --speed-time 60 --speed-limit 1024 \
+      -C - --retry 0 -o "$dest" "$url" || rc=$?
+    [[ $rc -eq 0 ]] && return 0
+    if [[ $rc -eq 33 || $rc -eq 36 ]]; then
+      say "断点续传被服务器拒绝（curl $rc），改为从 0 重新下载…" "Resume was rejected (curl $rc); restarting from zero."
+      rm -f -- "$dest"
+    else
+      say "下载中断（curl $rc），将从已下载的部分继续…（$i/$attempts）" "Download interrupted (curl $rc); will resume from the saved part ($i/$attempts)..."
+    fi
+    sleep 2
+  done
+  echo "Download failed after $attempts attempts."
+  return 1
+}
+
 step "$(say '检查运行依赖' 'Checking runtime dependencies')"
 ensure_curl
 ensure_python
@@ -160,10 +194,27 @@ fetch_installer_assets() {
   sha="$(printf '%s' "$meta" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("sha256") or "")')"
   [[ -n "$url" && -n "$sha" ]] || { echo "Installer asset metadata is incomplete."; exit 1; }
   local tmp="$ROOT/.rclaw-installer-asset.tar.gz"
-  echo "Downloading installer assets: $url"
-  curl -fL --retry 3 -o "$tmp" "$url"
+  checksum_file() {
+    if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | awk '{print $1}'; else shasum -a 256 "$1" | awk '{print $1}'; fi
+  }
   local actual=""
-  if command -v sha256sum >/dev/null 2>&1; then actual="$(sha256sum "$tmp" | awk '{print $1}')"; else actual="$(shasum -a 256 "$tmp" | awk '{print $1}')"; fi
+  if [[ -s "$tmp" ]]; then
+    actual="$(checksum_file "$tmp")"
+    if [[ "$actual" == "$sha" ]]; then
+      echo "Installer asset archive already downloaded and verified; skipping download."
+    else
+      echo "Resuming partial installer asset download ($(wc -c < "$tmp") bytes saved)..."
+      actual=""
+    fi
+  fi
+  if [[ -z "$actual" ]]; then
+    echo "Downloading installer assets: $url (resumable, HTTP/1.1)"
+    if ! download_resumable "$url" "$tmp" 8; then
+      echo "Installer asset download failed. Re-run the installer to resume from the saved partial file."
+      exit 1
+    fi
+    actual="$(checksum_file "$tmp")"
+  fi
   if [[ "$actual" != "$sha" ]]; then echo "SHA256 mismatch for installer assets (expected $sha, got $actual)"; rm -f "$tmp"; exit 1; fi
   tar -xzf "$tmp" -C "$ROOT"
   rm -f "$tmp"
@@ -176,8 +227,12 @@ fetch_installer_assets
 # 1. 运行时（旧 installer 负责 Docker / Apple Container + 镜像 load）
 # ------------------------------------------------------------
 if [[ "$SKIP_RUNTIME" != 1 ]]; then
-  step "$(say '安装容器运行时' 'Installing container runtime')"
-  bash "$ROOT/installer-runtime.sh" --lang "$LOCALE"
+  if [[ "$RUNTIME_READY" == 1 ]]; then
+    step "$(say '容器运行时已就绪，跳过安装' 'Container runtime already ready — skipping install')"
+  else
+    step "$(say '安装容器运行时' 'Installing container runtime')"
+    bash "$ROOT/installer-runtime.sh" --lang "$LOCALE"
+  fi
 fi
 
 # Docker group was just changed in this shell? Re-enter with the group.
