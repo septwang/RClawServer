@@ -23,7 +23,7 @@
 #
 # 它会自动探测：
 #   · 项目根目录（脚本所在目录）
-#   · Node 运行时：优先 runtime/node-<平台>-<架构>/bin/node，没有就用系统 node
+#   · Node 运行时：优先 .node-version 对应的 runtime/node-v<版本>-<平台>-<架构>/bin/node，没有就用系统 node
 #   · 中台目录（有 console/package.json 才允许 --console）
 #
 # 生成的 unit 和手动写的一致，只是路径全部按当前机器填。
@@ -88,8 +88,11 @@ case "$ARCH" in
   aarch64|arm64) ARCH=arm64 ;;
 esac
 
-NODE_BIN=""
-for cand in "$ROOT/runtime/node-${OS}-${ARCH}/bin/node" "$ROOT/runtime/node-linux-x64/bin/node"; do
+NODE_VERSION="$(tr -d '[:space:]' < "$ROOT/.node-version" 2>/dev/null || true)"
+NODE_CANDIDATES=()
+[ -n "$NODE_VERSION" ] && NODE_CANDIDATES+=("$ROOT/runtime/node-v${NODE_VERSION}-${OS}-${ARCH}/bin/node")
+NODE_CANDIDATES+=("$ROOT/runtime/node-${OS}-${ARCH}/bin/node" "$ROOT/runtime/node-linux-x64/bin/node")
+for cand in "${NODE_CANDIDATES[@]}"; do
   [ -x "$cand" ] && NODE_BIN="$cand" && break
 done
 if [ -z "$NODE_BIN" ]; then
