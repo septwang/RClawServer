@@ -6,8 +6,7 @@ export PATH="/usr/local/bin:/opt/homebrew/bin:$PATH"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
 
-NODE_VERSION="$(tr -d '[:space:]' < "$ROOT/.node-version")"
-[[ -n "$NODE_VERSION" ]] || { echo "Missing .node-version"; exit 1; }
+NODE_VERSION="24.16.0"
 
 LOCALE=cn
 LOCALE_SET=0
@@ -158,14 +157,25 @@ ensure_node() {
   case "$OS" in linux) node_os=linux ;; macos) node_os=darwin ;; esac
   case "$(uname -m)" in x86_64|amd64) node_arch=x64 ;; arm64|aarch64) node_arch=arm64 ;; armv7l|armv7) node_arch=armv7l ;; *) echo "Unsupported architecture for Node.js: $(uname -m)"; exit 1 ;; esac
 
-  local bundled="$ROOT/runtime/node-v${NODE_VERSION}-${node_os}-${node_arch}/bin/node"
+  local runtime_dir="$ROOT/runtime/node-${node_os}-${node_arch}"
+  local bundled="$runtime_dir/bin/node"
   if [[ -x "$bundled" ]] && [[ "$("$bundled" -p 'process.versions.node' 2>/dev/null || true)" == "$NODE_VERSION" ]]; then
-    export PATH="$ROOT/runtime/node-v${NODE_VERSION}-${node_os}-${node_arch}/bin:$PATH"
+    export PATH="$runtime_dir/bin:$PATH"
     echo "Node.js: $("$bundled" -v) (bundled runtime)"; return 0
   fi
 
+  # 上一次曾把 Node 解压到 runtime/node-v<version>-<os>-<arch>。
+  # 如果这个目录已是目标版本，移回原来的 runtime/node-<os>-<arch>，无需重下。
+  local staged="$ROOT/runtime/node-v${NODE_VERSION}-${node_os}-${node_arch}"
+  if [[ -x "$staged/bin/node" ]] && [[ "$("$staged/bin/node" -p 'process.versions.node' 2>/dev/null || true)" == "$NODE_VERSION" ]]; then
+    rm -rf "$runtime_dir"
+    mv "$staged" "$runtime_dir"
+    export PATH="$runtime_dir/bin:$PATH"
+    echo "Node.js: $("$runtime_dir/bin/node" -v) (bundled runtime)"; return 0
+  fi
+
   step "$(say "下载 Node.js v$NODE_VERSION" "Downloading Node.js v$NODE_VERSION")"
-  local sums file expected tmp actual dirname
+  local sums file expected tmp actual
   sums="$(curl -fsSL --retry 3 "https://nodejs.org/dist/v$NODE_VERSION/SHASUMS256.txt")" || { echo "Could not download Node checksums"; exit 1; }
   file="$(printf '%s\n' "$sums" | awk '{print $2}' | grep -E "^node-v[0-9.]+-${node_os}-${node_arch}\\.tar\\.gz$" | head -1)"
   [[ -n "$file" ]] || { echo "Could not find Node.js $NODE_VERSION build for $node_os-$node_arch"; exit 1; }
@@ -175,10 +185,11 @@ ensure_node() {
   if command -v sha256sum >/dev/null 2>&1; then actual="$(sha256sum "$tmp" | awk '{print $1}')"; else actual="$(shasum -a 256 "$tmp" | awk '{print $1}')"; fi
   if [[ "$actual" != "$expected" ]]; then echo "Node.js checksum mismatch"; rm -f "$tmp"; exit 1; fi
   mkdir -p "$ROOT/runtime"
-  tar -xzf "$tmp" -C "$ROOT/runtime"
+  rm -rf "$runtime_dir"
+  mkdir -p "$runtime_dir"
+  tar --strip-components=1 -xzf "$tmp" -C "$runtime_dir"
   rm -f "$tmp"
-  dirname="${file%.tar.gz}"
-  export PATH="$ROOT/runtime/$dirname/bin:$PATH"
+  export PATH="$runtime_dir/bin:$PATH"
   echo "Node.js: $(node -v)"
 }
 
