@@ -84,7 +84,7 @@ ensure_curl() {
 }
 
 ensure_python() {
-  if command -v python3 >/dev/null 2>&1 && python3 -m venv --help >/dev/null 2>&1; then
+  if command -v python3 >/dev/null 2>&1 && python3 -m venv --help >/dev/null 2>&1 && python3 -c 'import ensurepip' >/dev/null 2>&1; then
     echo "Python: $(python3 --version 2>&1)"; return 0
   fi
   step "$(say '安装 Python 3' 'Installing Python 3')"
@@ -107,6 +107,10 @@ ensure_python() {
     echo "Python 3 not found. Please install Python 3 and re-run."; exit 1
   fi
   command -v python3 >/dev/null 2>&1 || { echo "Python 3 installation failed"; exit 1; }
+  if ! python3 -c 'import ensurepip' >/dev/null 2>&1; then
+    echo "Python venv/ensurepip support is still missing (try: sudo apt install python3-venv)"
+    exit 1
+  fi
   echo "Python: $(python3 --version 2>&1)"
 }
 
@@ -393,7 +397,17 @@ if [[ "$SKIP_BUILD" != 1 ]]; then
   for d in "ModelIPCService" "BrowserIpcMcpService"; do
     if [[ -d "$d" ]]; then
       if [[ "$d" == ModelIPCService ]]; then build_script=model-build.sh; else build_script=browser-build.sh; fi
-      ( cd "$d" && { [[ -x .venv/bin/python ]] || python3 -m venv .venv; } && source .venv/bin/activate && pip install -r requirements.txt && bash "$build_script" )
+      (
+        cd "$d"
+        if [[ ! -x .venv/bin/python ]] || ! .venv/bin/python -m pip --version >/dev/null 2>&1; then
+          echo "Creating a clean Python virtualenv in $d..."
+          rm -rf .venv
+          python3 -m venv .venv
+        fi
+        source .venv/bin/activate
+        python -m pip install -r requirements.txt
+        bash "$build_script"
+      )
     fi
   done
   step "$(say '生成 LanceDB 模板' 'Generating LanceDB template')"
