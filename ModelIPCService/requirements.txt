@@ -9,7 +9,6 @@
 #     transformers / accelerate             模型加载与设备分发
 #     sentencepiece / einops / timm         模型分词与视觉编码器
 #     opencv-python-headless / numpy        本地位图预处理
-#     tqdm                                  模型下载进度条
 #
 #   调用阿里云百炼使用**官方 dashscope SDK**（见下方依赖），
 #   因此不需要 requests / httpx。
@@ -51,4 +50,5 @@ psutil                    # 进程与内存信息（非推理必需，日志与�
 # ----------------------------------------
 # 打包相关
 # ----------------------------------------
+tqdm                      # model-build.sh 打包进度条
 pyinstaller               # 打包为独立二进制
