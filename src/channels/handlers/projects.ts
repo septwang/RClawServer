@@ -15,6 +15,7 @@ import { getAgentOwnerDirectory } from './agents/shared/utils.js';
 import { resolveAgentName } from '../../agent-name.js';
 import {
   ProjectError,
+  deleteProject,
   getProject,
   getProjectDetail,
   getProjectRole,
@@ -54,19 +55,6 @@ function projectNameOf(projectId: string): string {
 }
 
 
-function bestProjectRoleForAccount(userId: string, projectId: string, owners = getAgentOwnerDirectory()): string | null {
-  let best = '';
-  let bestRank = 0;
-  for (const agentId of ownedAgentIds(owners, userId)) {
-    const role = getProjectRole(projectId, agentId);
-    if (role && (PROJECT_ROLE_RANK[role] || 0) > bestRank) {
-      best = role;
-      bestRank = PROJECT_ROLE_RANK[role] || 0;
-    }
-  }
-  return best || null;
-}
-
 function safeProjectFilePath(projectId: string, relativePath: string): string | null {
   const project = getProject(projectId);
   if (!project) return null;
@@ -95,38 +83,55 @@ function contentTypeForFile(filePath: string): string {
   return map[ext] || 'application/octet-stream';
 }
 
-const PROJECT_ROLE_RANK: Record<string, number> = { viewer: 1, editor: 2, manager: 3, owner: 4 };
-
 function ownedAgentIds(owners: Record<string, { accountId: string }>, userId: string): string[] {
   return Object.entries(owners)
     .filter(([, info]) => info.accountId === userId)
     .map(([agentId]) => agentId);
 }
 
+/** 项目读取必须指定 Agent 视角；任何读取都不允许回退到账号级。 */
+function queryAgentId(req: any): string {
+  const raw = req?.query?.agent_id;
+  return typeof raw === 'string' ? raw.trim() : '';
+}
+
+function requireQueryAgentId(req: any): string {
+  const agentId = queryAgentId(req);
+  if (!agentId) throw new ProjectError('PROJECT_BAD_ARGUMENT', 'agent_id is required', 400);
+  return agentId;
+}
+
+/** 校验 agent_id 属于当前账号，并返回该 Agent 在该项目里的角色。 */
+function requireProjectRoleForRequest(userId: string, projectId: string, req: any): { agentId: string; role: string } {
+  const agentId = requireQueryAgentId(req);
+  const owners = getAgentOwnerDirectory();
+  if (!ownedAgentIds(owners, userId).includes(agentId)) {
+    throw new ProjectError('PROJECT_FORBIDDEN', '该 Agent 不属于当前账号', 403);
+  }
+  const role = getProjectRole(projectId, agentId);
+  if (!role) {
+    throw new ProjectError('PROJECT_FORBIDDEN', '该 Agent 无权查看这个项目', 403);
+  }
+  return { agentId, role };
+}
+
 /**
- * GET /api/projects/list
- * 当前账号下任一 Agent 可以访问的 Project，按账号内最高角色合并，按 updated_at 倒序。
- * 只读，给 SDK Project 工作区列表用。
+ * GET /api/projects/list?agent_id=...
+ * 只返回该 Agent 能访问的 Project。agent_id 必填，且必须属于当前账号。
  */
 router.get('/list', (req, res) => {
   const userId = currentUserId(req);
   if (!userId) return res.status(401).json({ error: 'Not authenticated', code: 'AUTH_UNAUTHENTICATED' });
   try {
+    const agentId = requireQueryAgentId(req);
     const owners = getAgentOwnerDirectory();
-    const byId = new Map<string, any>();
-    for (const agentId of ownedAgentIds(owners, userId)) {
-      for (const project of listProjectsForAgent(agentId)) {
-        const existing = byId.get(project.id);
-        if (!existing
-          || (PROJECT_ROLE_RANK[project.role] || 0) > (PROJECT_ROLE_RANK[existing.role] || 0)) {
-          byId.set(project.id, project);
-        }
-      }
+    if (!ownedAgentIds(owners, userId).includes(agentId)) {
+      throw new ProjectError('PROJECT_FORBIDDEN', '该 Agent 不属于当前账号', 403);
     }
-    const projects = [...byId.values()]
+    const projects = listProjectsForAgent(agentId)
       .sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')))
       .map((p) => ({ ...p, owner_name: resolveAgentName(p.owner_agent_id) }));
-    return res.json({ projects });
+    return res.json({ projects, agent_scoped: true, agent_id: agentId });
   } catch (err) {
     return sendProjectError(res, err);
   }
@@ -135,7 +140,7 @@ router.get('/list', (req, res) => {
 
 /**
  * GET /api/projects/files?project_id=...&subpath=...
- * Project 共享目录只读文件列表（隐藏文件不列出）。
+ * Project 共享目录只读文件列表（隐藏文件不列出）。agent_id 必填，按该 Agent 的成员权限鉴权。
  */
 router.get('/files', (req, res) => {
   const userId = currentUserId(req);
@@ -144,9 +149,7 @@ router.get('/files', (req, res) => {
   if (!projectId) return res.status(400).json({ error: 'project_id is required', code: 'PROJECT_BAD_ARGUMENT' });
   try {
     if (!getProject(projectId)) throw new ProjectError('PROJECT_NOT_FOUND', '项目不存在', 404);
-    if (!bestProjectRoleForAccount(userId, projectId)) {
-      throw new ProjectError('PROJECT_FORBIDDEN', '你没有权限查看这个项目', 403);
-    }
+    requireProjectRoleForRequest(userId, projectId, req);
     const subpath = typeof req.query.subpath === 'string' ? req.query.subpath : '';
     const target = safeProjectFilePath(projectId, subpath);
     if (!target) throw new ProjectError('PROJECT_FILE_INVALID_PATH', '无效文件路径', 400);
@@ -172,7 +175,7 @@ router.get('/files', (req, res) => {
 
 /**
  * GET /api/projects/files/content?project_id=...&filename=...
- * Project 文件内容预览（base64 + content type）。只读。
+ * Project 文件内容预览（base64 + content type）。只读。agent_id 必填，按该 Agent 的成员权限鉴权。
  */
 router.get('/files/content', (req, res) => {
   const userId = currentUserId(req);
@@ -184,9 +187,7 @@ router.get('/files/content', (req, res) => {
   }
   try {
     if (!getProject(projectId)) throw new ProjectError('PROJECT_NOT_FOUND', '项目不存在', 404);
-    if (!bestProjectRoleForAccount(userId, projectId)) {
-      throw new ProjectError('PROJECT_FORBIDDEN', '你没有权限查看这个项目', 403);
-    }
+    requireProjectRoleForRequest(userId, projectId, req);
     const target = safeProjectFilePath(projectId, filename);
     if (!target) throw new ProjectError('PROJECT_FILE_INVALID_PATH', '无效文件路径', 400);
     if (!fs.existsSync(target) || !fs.statSync(target).isFile()) {
@@ -209,8 +210,8 @@ router.get('/files/content', (req, res) => {
 });
 
 /**
- * GET /api/projects/detail?project_id=...
- * 当前账号下最高权限 Agent 视角的 Project 详情；只读。
+ * GET /api/projects/detail?project_id=...&agent_id=...
+ * agent_id 必填，按该 Agent 的成员权限返回详情；任何情况下都不回退到账号级。
  */
 router.get('/detail', (req, res) => {
   const userId = currentUserId(req);
@@ -218,19 +219,7 @@ router.get('/detail', (req, res) => {
   const projectId = String(req.query.project_id || '').trim();
   if (!projectId) return res.status(400).json({ error: 'project_id is required', code: 'PROJECT_BAD_ARGUMENT' });
   try {
-    const owners = getAgentOwnerDirectory();
-    let actingAgentId = '';
-    let bestRank = 0;
-    for (const agentId of ownedAgentIds(owners, userId)) {
-      const role = getProjectRole(projectId, agentId);
-      if (role && PROJECT_ROLE_RANK[role] > bestRank) {
-        bestRank = PROJECT_ROLE_RANK[role];
-        actingAgentId = agentId;
-      }
-    }
-    if (!actingAgentId) {
-      throw new ProjectError('PROJECT_FORBIDDEN', '你没有权限查看这个项目', 403);
-    }
+    const { agentId: actingAgentId } = requireProjectRoleForRequest(userId, projectId, req);
     const detail = getProjectDetail(projectId, actingAgentId);
     const members = [
       {
@@ -329,6 +318,35 @@ router.post('/authorizations/:kind/:id/respond', (req, res) => {
       return res.json({ transfer });
     }
     return res.status(400).json({ error: 'kind must be invitation or transfer', code: 'PROJECT_INVALID_AUTHORIZATION_KIND' });
+  } catch (err) {
+    return sendProjectError(res, err);
+  }
+});
+
+/**
+ * POST /api/projects/:projectId/delete?agent_id=...
+ * 项目 owner 的账号主人从工作区删除项目。删除后项目从项目列表和 Agent 搜索中消失；
+ * 磁盘上的项目目录保留不动，作为归档文件。
+ */
+router.post('/:projectId/delete', (req, res) => {
+  const userId = currentUserId(req);
+  if (!userId) return res.status(401).json({ error: 'Not authenticated', code: 'AUTH_UNAUTHENTICATED' });
+  const projectId = String(req.params?.projectId || '').trim();
+  const rawAgentId = req.query?.agent_id ?? req.body?.agent_id;
+  const agentId = typeof rawAgentId === 'string' ? rawAgentId.trim() : '';
+  try {
+    if (!agentId) {
+      throw new ProjectError('PROJECT_BAD_ARGUMENT', 'agent_id is required', 400);
+    }
+    const project = getProject(projectId);
+    if (!project) throw new ProjectError('PROJECT_NOT_FOUND', '项目不存在', 404);
+    const owners = getAgentOwnerDirectory();
+    const owned = ownedAgentIds(owners, userId);
+    if (!owned.includes(agentId) || project.owner_agent_id !== agentId) {
+      throw new ProjectError('PROJECT_FORBIDDEN', '只有项目 owner 可以删除项目', 403);
+    }
+    deleteProject(projectId, agentId);
+    return res.json({ ok: true, deleted: true, project_id: projectId });
   } catch (err) {
     return sendProjectError(res, err);
   }

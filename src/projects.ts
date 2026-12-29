@@ -1588,6 +1588,10 @@ export function respondProjectTransferRequest(
   return db.prepare('SELECT * FROM project_transfer_requests WHERE id = ?').get(requestId) as ProjectTransferRequest;
 }
 
+/**
+ * 删除一个项目及其全部数据库记录（仅项目 owner Agent 可调用）。
+ * 磁盘上的 PROJECTS_DIR/<folder> 保留不动，作为归档文件，不做物理删除。
+ */
 export function deleteProject(projectId: string, actorAgentId: string): boolean {
   const project = getProject(projectId);
   if (!project) return false;
@@ -1597,6 +1601,7 @@ export function deleteProject(projectId: string, actorAgentId: string): boolean 
     db.prepare('DELETE FROM project_assignments WHERE project_id = ?').run(projectId);
     db.prepare('DELETE FROM project_members WHERE project_id = ?').run(projectId);
     db.prepare('DELETE FROM project_invitations WHERE project_id = ?').run(projectId);
+    db.prepare('DELETE FROM project_transfer_requests WHERE project_id = ?').run(projectId);
     db.prepare('DELETE FROM project_milestones WHERE project_id = ?').run(projectId);
     db.prepare('DELETE FROM project_events WHERE project_id = ?').run(projectId);
     db.prepare('DELETE FROM projects WHERE id = ?').run(projectId);

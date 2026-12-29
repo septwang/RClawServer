@@ -6,6 +6,7 @@ import {
   addProjectAssignment,
   addProjectMilestone,
   createProject,
+  deleteProject,
   getProjectsBlockingAgentDeletion,
   getProject,
   getProjectDetail,
@@ -240,6 +241,24 @@ describe('projects data + ACL', () => {
     expect(pending).toHaveLength(1);
     expect(pending[0].id).toBe(request.id);
     expect(pending[0].project_name).toBe('待确认列表');
+  });
+
+  it('only the owner can delete a project, and deletion removes project data and pending transfers', () => {
+    const project = createProject({
+      name: '删除项目', description: '仅 owner 可删除，文件保留归档', ownerAgentId: 'a1',
+    });
+    inviteProjectMember(project.id, 'a2', 'manager', 'a1', owners);
+    requestProjectTransfer(project.id, 'a1', 'b1');
+
+    expect(() => deleteProject(project.id, 'a2')).toThrowError(ProjectError);
+    expect(deleteProject(project.id, 'a1')).toBe(true);
+    expect(getProject(project.id)).toBeNull();
+    expect(getProjectRole(project.id, 'a1')).toBeNull();
+    expect(listProjectsForAgent('a1')).toHaveLength(0);
+    expect(listProjectsForAgent('a2')).toHaveLength(0);
+    expect(searchProjectsForAgent('a1', '删除项目')).toHaveLength(0);
+    expect(listPendingProjectTransferRequestsForAccount('accountB', owners)).toHaveLength(0);
+    expect(deleteProject(project.id, 'a1')).toBe(false);
   });
 
   it('deleting a viewer Agent clears memberships but keeps the project', () => {
